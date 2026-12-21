@@ -1,8 +1,8 @@
 'use strict';
-const VERSION='1.3.6';
+const VERSION='1.5.1';
 const PREFIX='estimate-invoice-pwa-'+encodeURIComponent(new URL(self.registration.scope).pathname)+'-';
 const CACHE=PREFIX+VERSION;
-const ASSETS=['./index.html','./manifest.webmanifest','./pwa.js','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
+const ASSETS=['./index.html','./manifest.webmanifest','./pwa.js','./supplier-pdf-assets.js','./pdf-worker-assets.js','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
 const URLs=new Set(ASSETS.map(asset=>new URL(asset,self.registration.scope).href));
 self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS.map(asset=>new Request(new URL(asset,self.registration.scope),{cache:'reload'})));})());});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);await self.clients.claim();})());});
