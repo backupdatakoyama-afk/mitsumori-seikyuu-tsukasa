@@ -6449,7 +6449,7 @@ firebase/app/dist/esm/index.esm.js:
  function decodeEnvelope(envelope,id){if(!envelope||envelope.schemaVersion!==1||typeof envelope.dataJSON!=='string')throw Error('共有書類の形式を読み取れません。');const raw=JSON.parse(envelope.dataJSON);raw.preparedBy=envelope.preparedBy??(envelope.ownerUid===user?.uid&&!isAdmin()?(member?.name||raw.preparedBy):raw.preparedBy);raw.preparedByUid=envelope.preparedByUid||(envelope.ownerUid===user?.uid?'':envelope.ownerUid);for(const key of flagKeys)if(envelope[key]!==undefined)raw[key]=envelope[key];return EstimateDownloadWorkflow.normalized({...raw,id,createdAt:envelope.createdAt,updatedAt:envelope.updatedAt});}
  function applyRemote(remoteId,envelope,force=false){
   if(!validID(remoteId)||!envelope||!Number.isFinite(envelope.revision))return;
-  let id=localID(remoteId),mapping=id&&state.maps[id];if(envelope.sharingOff===true){if(id)finishUnshare(id,envelope);return;}
+  let id=localID(remoteId),mapping=id&&state.maps[id];if(envelope.sharingOff===true){if(id&&state.pending[id]?.resume&&envelope.revision<=state.pending[id].expectedRevision)return;if(id)finishUnshare(id,envelope);return;}if(id&&state.pending[id]?.unshare&&!envelope.deleted){mapping.revision=envelope.revision;state.pending[id].expectedRevision=envelope.revision;return;}
   if(!id){if(envelope.deleted)return;id=makeId();mapping={remoteId,teamId:config.teamId,ownerUid:envelope.ownerUid,revision:0,status:'shared'};state.maps[id]=mapping;}
   const queued=state.pending[id],inflight=flying.get(id),record=savedEstimates.find(row=>row.id===id);
   const ownAck=envelope.updatedByUid===user?.uid&&[queued,inflight].some(p=>p&&(samePayload(p,envelope)||p.unlockRevision===envelope.revision&&p.unlockJSON===envelope.dataJSON&&flagKeys.every(key=>p.unlockFlags?.[key]===envelope[key])));
@@ -6471,7 +6471,7 @@ firebase/app/dist/esm/index.esm.js:
  }
  function recordChanged(id){if(state.maps[id])void enqueue(id).catch(e=>status(e.message));}
  async function send(id,p){
-  const m=state.maps[id];if(!m||!active()||!connected||!fresh||flying.has(id)||state.conflicts[id]||!canEditRecord({id})||p.actorUid&&p.actorUid!==user.uid)return;
+  const m=state.maps[id];if(!m||!active()||!connected||!fresh||flying.has(id)||state.conflicts[id]&&!p.unshare||!canEditRecord({id})||p.actorUid&&p.actorUid!==user.uid)return;
   if(p.unshare)return sendUnshare(id,p);
   if(p.invoiceIssued===undefined)Object.assign(p,statusFlags(p.deleted?null:JSON.parse(p.dataJSON)));
   flying.set(id,p);m.status='sending';paint();decorate();
