@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.5.1">
+<meta name="application-version" content="1.6.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -2090,7 +2090,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             }
 
             
-            DocumentFeatures.set(target);
+            DocumentFeatures.set(asDuplicate?{...target,preparedBy:'',preparedByUid:''}:target);
             setLayoutControls(target.layout);
 
             items = Array.isArray(target.items) ? JSON.parse(JSON.stringify(target.items)) : [];
@@ -6434,20 +6434,22 @@ firebase/app/dist/esm/index.esm.js:
  function restoreState(raw){
   if(!raw||raw.projectId!==config?.firebase?.projectId||raw.teamId!==config?.teamId)return;
   const clean={projectId:raw.projectId,teamId:raw.teamId,lastUid:typeof raw.lastUid==='string'?raw.lastUid:'',lastMember:raw.lastMember?.status==='active'?raw.lastMember:null,maps:{},pending:{},conflicts:{}};
-  for(const [id,m]of Object.entries(raw.maps||{}))if(validID(id)&&validID(m?.remoteId)&&validID(m?.teamId)&&typeof m.ownerUid==='string')clean.maps[id]={remoteId:m.remoteId,teamId:m.teamId,ownerUid:m.ownerUid,revision:Number(m.revision)||0,status:m.status==='sending'?'pending':m.status||'shared'};
+  for(const [id,m]of Object.entries(raw.maps||{}))if(validID(id)&&validID(m?.remoteId)&&validID(m?.teamId)&&typeof m.ownerUid==='string')clean.maps[id]={remoteId:m.remoteId,teamId:m.teamId,ownerUid:m.ownerUid,revision:Number(m.revision)||0,sharingOff:m.sharingOff===true,status:m.status==='sending'?'pending':m.status||'shared'};
   for(const [id,p]of Object.entries(raw.pending||{}))if(clean.maps[id]&&typeof p?.dataJSON==='string'&&p.dataJSON.length<4000000&&typeof p.opId==='string')clean.pending[id]=p;
   for(const [id,c]of Object.entries(raw.conflicts||{}))if(clean.maps[id]&&c?.remote&&Number.isFinite(c.remote.revision))clean.conflicts[id]=c;
   state=clean;restored=true;
  }
  function localID(remoteId){return Object.keys(state.maps).find(id=>state.maps[id].remoteId===remoteId);}
  function refresh(){renderDatabaseList();updateAccessControls();updateDirtyStatus();paint();void persist();}
+ const creatorFields=(row,remote,m)=>{const own=member?.name||config.name||'';return {preparedBy:String(isAdmin()?(row?.preparedBy||remote?.preparedBy||own):remote?(remote.preparedBy||own):(m?.revision>0&&row?.preparedByUid?row.preparedBy:own)).trim().slice(0,80),preparedByUid:remote?.preparedByUid||remote?.ownerUid||m?.ownerUid||user?.uid||''};};
+ function finishUnshare(id,envelope){const m=state.maps[id];if(!m)return;if(envelope.ownerUid!==user?.uid){window.DocumentLifecycle?.clearRemote?.(id);savedEstimates=savedEstimates.filter(row=>row.id!==id);}if(envelope.ownerUid===user?.uid){m.sharingOff=true;m.revision=envelope.revision??m.revision;m.status='private';}else delete state.maps[id];delete state.pending[id];delete state.conflicts[id];EstimateDataRules.markListChanged();refresh();}
  const flagKeys=['invoiceIssued','invoiceIssuedChangedAt','documentApproved','documentApprovedChangedAt'];
  const statusFlags=row=>Object.fromEntries(flagKeys.map(key=>[key,key.endsWith('ChangedAt')?Math.max(0,Number(row?.[key])||0):row?.[key]===true]));
  const samePayload=(a,b)=>a.deleted===b.deleted&&a.dataJSON===b.dataJSON&&flagKeys.every(key=>a[key]===undefined||a[key]===(b[key]??(key.endsWith('ChangedAt')?0:false)));
- function decodeEnvelope(envelope,id){if(!envelope||envelope.schemaVersion!==1||typeof envelope.dataJSON!=='string')throw Error('共有書類の形式を読み取れません。');const raw=JSON.parse(envelope.dataJSON);for(const key of flagKeys)if(envelope[key]!==undefined)raw[key]=envelope[key];return EstimateDownloadWorkflow.normalized({...raw,id,createdAt:envelope.createdAt,updatedAt:envelope.updatedAt});}
+ function decodeEnvelope(envelope,id){if(!envelope||envelope.schemaVersion!==1||typeof envelope.dataJSON!=='string')throw Error('共有書類の形式を読み取れません。');const raw=JSON.parse(envelope.dataJSON);raw.preparedBy=envelope.preparedBy??(envelope.ownerUid===user?.uid&&!isAdmin()?(member?.name||raw.preparedBy):raw.preparedBy);raw.preparedByUid=envelope.preparedByUid||(envelope.ownerUid===user?.uid?'':envelope.ownerUid);for(const key of flagKeys)if(envelope[key]!==undefined)raw[key]=envelope[key];return EstimateDownloadWorkflow.normalized({...raw,id,createdAt:envelope.createdAt,updatedAt:envelope.updatedAt});}
  function applyRemote(remoteId,envelope,force=false){
   if(!validID(remoteId)||!envelope||!Number.isFinite(envelope.revision))return;
-  let id=localID(remoteId),mapping=id&&state.maps[id];
+  let id=localID(remoteId),mapping=id&&state.maps[id];if(envelope.sharingOff===true){if(id)finishUnshare(id,envelope);return;}
   if(!id){if(envelope.deleted)return;id=makeId();mapping={remoteId,teamId:config.teamId,ownerUid:envelope.ownerUid,revision:0,status:'shared'};state.maps[id]=mapping;}
   const queued=state.pending[id],inflight=flying.get(id),record=savedEstimates.find(row=>row.id===id);
   const ownAck=envelope.updatedByUid===user?.uid&&[queued,inflight].some(p=>p&&(samePayload(p,envelope)||p.unlockRevision===envelope.revision&&p.unlockJSON===envelope.dataJSON&&flagKeys.every(key=>p.unlockFlags?.[key]===envelope[key])));
@@ -6464,27 +6466,29 @@ firebase/app/dist/esm/index.esm.js:
    EstimateDataRules.markListChanged();refresh();
   }catch(e){status('共有書類を反映できません：'+e.message);}
  }
- async function enqueue(id,deleted=false){const m=state.maps[id],row=savedEstimates.find(item=>item.id===id);if(!m||!canEditRecord({id}))return false;
-  const dataJSON=deleted?'':serialize(row||({...collectFormData(),id}));state.pending[id]={opId:makeId(),actorUid:user?.uid||state.lastUid,deleted,dataJSON,...statusFlags(deleted?null:row||collectFormData()),expectedRevision:m.revision};m.status='pending';delete state.conflicts[id];await persist();paint();decorate();void flush();return true;
+ async function enqueue(id,deleted=false,resume=false){const m=state.maps[id],row=savedEstimates.find(item=>item.id===id);if(!m||!canEditRecord({id})||state.pending[id]?.unshare||m.sharingOff)return false;
+  const canonical=creatorFields(row,null,m),dataJSON=deleted?'':serialize({...row,...canonical});if(row)savedEstimates=savedEstimates.map(item=>item.id===id?{...item,...canonical}:item);if(!deleted&&currentDocId===id&&!isAdmin())window.AppPresentation?.applyCreator?.(canonical);state.pending[id]={opId:makeId(),actorUid:user?.uid||state.lastUid,resume,deleted,dataJSON,...statusFlags(deleted?null:row||collectFormData()),expectedRevision:m.revision};m.status='pending';delete state.conflicts[id];await persist();paint();decorate();void flush();return true;
  }
  function recordChanged(id){if(state.maps[id])void enqueue(id).catch(e=>status(e.message));}
  async function send(id,p){
   const m=state.maps[id];if(!m||!active()||!connected||!fresh||flying.has(id)||state.conflicts[id]||!canEditRecord({id})||p.actorUid&&p.actorUid!==user.uid)return;
+  if(p.unshare)return sendUnshare(id,p);
   if(p.invoiceIssued===undefined)Object.assign(p,statusFlags(p.deleted?null:JSON.parse(p.dataJSON)));
   flying.set(id,p);m.status='sending';paint();decorate();
   try{
    const reference=r('records/'+m.remoteId),remote=(await F.get(reference)).val();
-   const sendingJSON=p.dataJSON;
+   if(remote?.sharingOff&&!p.resume){finishUnshare(id,remote);return;}
+   const submitted=p.deleted?null:JSON.parse(p.dataJSON),creator=creatorFields(submitted,remote,m),sendingJSON=p.deleted?'':serialize({...JSON.parse(p.dataJSON),...creator});p.dataJSON=sendingJSON;if(!p.deleted&&currentDocId===id&&(!isAdmin()||collectFormData().preparedBy===submitted.preparedBy))window.AppPresentation?.applyCreator?.(creator);if(!p.deleted)savedEstimates=savedEstimates.map(row=>row.id===id?{...row,...creator}:row);
    if(remote&&samePayload(p,remote)&&remote.revision>=p.expectedRevision){m.revision=remote.revision;m.status='shared';if(state.pending[id]?.opId===p.opId)delete state.pending[id];if(p.deleted&&!state.pending[id])delete state.maps[id];return;}
    if((remote?.revision||0)!==p.expectedRevision){state.conflicts[id]={remote:remote||{deleted:true,revision:Math.max(1,p.expectedRevision),ownerUid:m.ownerUid}};m.status='conflict';return;}
-   if(remote?.invoiceIssued===true){
+   if(remote?.invoiceIssued===true&&!(remote.sharingOff&&p.resume&&p.invoiceIssued===true&&flagKeys.every(key=>p[key]===remote[key]))){
     if(p.deleted||p.invoiceIssued!==false)throw Error('発行済みの請求書は変更・削除できません。共有側の内容を読み込み、発行済みチェックを外してください。');
     // Unlock is its own immutable revision. The desired edit stays queued even
     // when a later save replaced the original unlock while offline or in flight.
     p.unlockJSON=remote.dataJSON;p.unlockFlags={...statusFlags(remote),invoiceIssued:false,invoiceIssuedChangedAt:Number(p.invoiceIssuedChangedAt)||Date.now()};p.unlockRevision=p.expectedRevision+1;
     const unlocked=await F.runTransaction(reference,current=>{
      if(current?.revision!==p.expectedRevision)return;
-     return {...current,...p.unlockFlags,updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:config.name||user.email||'利用者',revision:current.revision+1};
+     return {...current,...creator,...p.unlockFlags,updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:config.name||user.email||'利用者',revision:current.revision+1};
     },{applyLocally:false});
     if(!unlocked.committed){state.conflicts[id]={remote:(await F.get(reference)).val()};m.status='conflict';return;}
     m.revision=unlocked.snapshot.val().revision;p.expectedRevision=m.revision;
@@ -6493,7 +6497,7 @@ firebase/app/dist/esm/index.esm.js:
    }
    const result=await F.runTransaction(reference,current=>{
     if((current?.revision||0)!==p.expectedRevision)return;
-    return {schemaVersion:1,ownerUid:current?.ownerUid||m.ownerUid,createdAt:current?.createdAt||F.serverTimestamp(),updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:config.name||user.email||'利用者',revision:(current?.revision||0)+1,deleted:p.deleted,dataJSON:sendingJSON,...statusFlags(p)};
+    return {schemaVersion:1,ownerUid:current?.ownerUid||m.ownerUid,createdAt:current?.createdAt||F.serverTimestamp(),updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:config.name||user.email||'利用者',revision:(current?.revision||0)+1,deleted:p.deleted,sharingOff:false,dataJSON:sendingJSON,...creator,...statusFlags(p)};
    },{applyLocally:false});
    if(!result.committed){const latest=(await F.get(reference)).val();state.conflicts[id]={remote:latest||{deleted:true,revision:p.expectedRevision+1,ownerUid:m.ownerUid}};m.status='conflict';return;}
    m.revision=result.snapshot.val().revision;m.status='shared';
@@ -6501,6 +6505,21 @@ firebase/app/dist/esm/index.esm.js:
    if(p.deleted&&!state.pending[id])delete state.maps[id];lastError='';
   }catch(e){m.status='error';status('共有への保存に失敗しました。端末のデータは保持しています。'+explain(e));}
   finally{flying.delete(id);await persist();paint();decorate();if(state.pending[id]&&state.pending[id].opId!==p.opId&&!state.conflicts[id])void send(id,state.pending[id]);}
+ }
+ async function sendUnshare(id,p){
+  const m=state.maps[id];if(!m||flying.has(id)||!active()||!connected||!fresh)return;flying.set(id,p);m.status='sending';paint();decorate();
+  try{const reference=r('records/'+m.remoteId),remote=(await F.get(reference)).val();if(remote?.sharingOff){finishUnshare(id,remote);return;}if(remote?.deleted){applyRemote(m.remoteId,remote,true);return;}
+   if(!remote){finishUnshare(id,{ownerUid:m.ownerUid});return;}
+   const result=await F.runTransaction(reference,current=>{if(!current||current.deleted)return;if(current.sharingOff)return;return {...current,sharingOff:true,dataJSON:'',updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:member?.name||config.name||'利用者',revision:current.revision+1};},{applyLocally:false});
+   if(result.committed)finishUnshare(id,result.snapshot.val());else{const latest=(await F.get(reference)).val();if(latest?.sharingOff)finishUnshare(id,latest);else throw Error('共有の切替が重なりました。再接続後に再試行してください。');}
+  }catch(e){if(state.maps[id])state.maps[id].status='error';status('共有オフを完了できませんでした。登録者の端末の内容は保持しています。'+explain(e));}
+  finally{flying.delete(id);await persist();paint();decorate();}
+ }
+ async function unshare(id){
+  if(!requireEditing()||!canEditRecord({id}))return false;const m=state.maps[id],row=savedEstimates.find(r=>r.id===id);if(!m||state.pending[id]?.unshare)return false;
+  if(await askDecision('書類の共有をオフ','「'+(row?.estNo||'')+' '+(row?.subject||'')+'」の共有をオフにします。登録者の端末には残し、ほかの人の共有一覧から外します。通信できない場合は再接続後に反映します。',[['cancel','戻る'],['off','共有をオフにする']])!=='off')return false;
+  const before=state.pending[id],previous=m.status;state.pending[id]={opId:makeId(),actorUid:user?.uid||state.lastUid,unshare:true,deleted:false,dataJSON:'',expectedRevision:m.revision};m.status='pending';delete state.conflicts[id];
+  if(!await persist()){if(before)state.pending[id]=before;else delete state.pending[id];m.status=previous;throw Error('共有オフの予約を端末に保存できませんでした。');}decorate();paint();void flush();return true;
  }
  async function flush(){if(!active()||!connected||!fresh)return;for(const [id,p]of Object.entries(state.pending))if(!flying.has(id)&&!state.conflicts[id])void send(id,p);}
  function stopRecords(){recordEpoch++;if(inviteStop)inviteStop();inviteStop=null;invites={};for(const stop of recordStops)stop();recordStops=[];if(adminStop)adminStop();adminStop=null;members={};}
@@ -6527,9 +6546,9 @@ firebase/app/dist/esm/index.esm.js:
   authStop=F.onAuthStateChanged(auth,value=>{user=value;if(user){if(state.lastUid!==user.uid)state.lastMember=null;state.lastUid=user.uid;attachTeam();}else{member=null;fresh=false;stopRecords();if(memberStop)memberStop();memberStop=null;paint();updateAccessControls();}});
  await auth.authStateReady();})();try{await starting;}finally{starting=null;}
  }
- async function share(id){if(!requireEditing())return;if(!active())return status('Firebase共有にログインし、参加承認を受けてください。');const row=savedEstimates.find(item=>item.id===id);if(!row)return;if(state.maps[id])return;
+ async function share(id){if(!requireEditing())return;if(!active())return status('Firebase共有にログインし、参加承認を受けてください。');const row=savedEstimates.find(item=>item.id===id);if(!row)return;if(state.maps[id]&&!state.maps[id].sharingOff)return;
   if(await askDecision('書類を共有する',`「${row.estNo||''} ${row.subject||''}」を、この共有グループの参加者へ共有しますか？協力会社の原本や端末の設定は共有しません。`,[['share','この書類を共有する'],['cancel','戻る']])!=='share')return;
-  state.maps[id]={remoteId:makeId(),teamId:config.teamId,ownerUid:user.uid,revision:0,status:'pending'};await enqueue(id);refresh();
+  const resume=state.maps[id]?.sharingOff===true;if(resume){state.maps[id].sharingOff=false;state.maps[id].status='pending';}else state.maps[id]={remoteId:makeId(),teamId:config.teamId,ownerUid:user.uid,revision:0,status:'pending'};await enqueue(id,false,resume);refresh();
  }
  async function resolveConflict(id,useLocal){const conflict=state.conflicts[id],m=state.maps[id];if(!conflict||!m)return;
   if(useLocal){if(!canEditRecord({id}))return;if(conflict.remote.deleted){status('共有側で削除されています。必要な内容は複製して別の書類として保存してください。');return;}const deleting=state.pending[id]?.deleted===true;if(currentDocId===id&&hasUnsavedChanges()&&!deleting){if(!await oldSave())return;}m.revision=conflict.remote.revision;delete state.conflicts[id];await enqueue(id,deleting);}
@@ -6540,7 +6559,7 @@ firebase/app/dist/esm/index.esm.js:
  const oldDelete=confirmDeleteEstimate;window.confirmDeleteEstimate=async id=>{if(state.maps[id]&&!canEditRecord({id})){showToast('この共有書類を削除できるのは管理者と登録した本人です。','info');return;}const before=savedEstimates.some(row=>row.id===id);await oldDelete(id);if(before&&!savedEstimates.some(row=>row.id===id)&&state.maps[id])await enqueue(id,true);};
  const oldList=renderDatabaseList;window.renderDatabaseList=()=>{oldList();decorate();};
  const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const blocked=currentDocId&&state.maps[currentDocId]&&!canEditRecord({id:currentDocId});if(blocked){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);document.querySelectorAll('[data-settings-open]').forEach(el=>el.disabled=true);}decorate();};
- window.SharedWorkspace={isSharedRecord:id=>!!state.maps[id],exportState,restoreState,recordDeleted:id=>enqueue(id,true),recordChanged,canEditRecord,share,resolveConflict,flush,validateConfig};
+ window.SharedWorkspace={isSharedRecord:id=>!!state.maps[id]&&!state.maps[id].sharingOff,exportState,restoreState,recordDeleted:id=>{if(state.maps[id]?.sharingOff){delete state.maps[id];return persist();}return enqueue(id,true)},recordChanged,canEditRecord,share,unshare,setSharing:(id,on)=>on?share(id):unshare(id),resolveConflict,flush,validateConfig};
  // Invitation UI is appended inside the shared workspace closure.
  let mode='choose',pendingInvite=null,qrPayload=null,qrInfo=null,cameraStream=null,cameraFrame=0,lastFrame=0,joining=false,issuing=false,cameraGeneration=0;
  const PREFIX='tsukasa-share:1:',DEFAULT_PUBLIC_APP_URL='https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/';
@@ -6665,7 +6684,7 @@ firebase/app/dist/esm/index.esm.js:
  const closeScan=()=>{stopCamera();scanModal.classList.add('hidden');};$('cloud-scan-close').onclick=closeScan;$('cloud-image-select').onclick=()=>$('cloud-qr-file').click();$('cloud-qr-file').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';try{await decodeImage(file);}catch(err){$('cloud-scan-status').textContent=explain(err);}};
  $('cloud-camera-start').onclick=()=>startCamera().catch(e=>{$('cloud-scan-status').textContent=explain(e)});$('cloud-invite-text-use').onclick=()=>beginInvitation($('cloud-invite-text').value).catch(e=>{$('cloud-scan-status').textContent=explain(e)});
  $('cloud-invite-close').onclick=()=>qrModal.classList.add('hidden');qrModal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();qrModal.classList.add('hidden');}});scanModal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeScan();}});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});window.addEventListener('pagehide',stopCamera);
- const style=document.createElement('style');style.textContent='#firebase-sharing-modal .app-panel{max-width:820px}#firebase-sharing-modal p,#cloud-invite-modal p,#cloud-scan-modal p{font-size:13px;line-height:1.8}#firebase-sharing-modal label{display:grid;gap:5px;margin:12px 0;font-size:13px;font-weight:600}#firebase-sharing-modal input,#firebase-sharing-modal textarea,#cloud-public-app-url,#cloud-invite-link,#cloud-invite-text{width:100%;font:inherit;padding:10px;border:1px solid #bfccdd;border-radius:8px;box-sizing:border-box}#firebase-sharing-modal [hidden],#cloud-scan-modal [hidden]{display:none!important}.cloud-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.cloud-member,.cloud-conflict,.cloud-invite-row{padding:12px;border:1px solid #d5deea;border-radius:10px;margin-top:10px;overflow-wrap:anywhere}.cloud-state{font-size:11px;padding:3px 6px;border-radius:5px;background:#e7efff;color:#254d85}.cloud-state[data-state=conflict],.cloud-state[data-state=error]{background:#ffe9e6;color:#9b3027}#cloud-invite-canvas{max-width:100%;height:auto;display:block;margin:12px auto}#cloud-camera{max-width:100%;max-height:45vh;border-radius:10px;background:#111}#cloud-config{margin-top:26px;font-size:12px}#cloud-status{padding:12px;background:#eef5ff;border-radius:9px;font-weight:600}#cloud-members h3,#cloud-invites h3{margin-top:24px}';document.head.append(style);
+ const style=document.createElement('style');style.textContent='#firebase-sharing-modal .app-panel{max-width:820px}#firebase-sharing-modal p,#cloud-invite-modal p,#cloud-scan-modal p{font-size:13px;line-height:1.8}#firebase-sharing-modal label{display:grid;gap:5px;margin:12px 0;font-size:13px;font-weight:600}#firebase-sharing-modal input,#firebase-sharing-modal textarea,#cloud-public-app-url,#cloud-invite-link,#cloud-invite-text{width:100%;font:inherit;padding:10px;border:1px solid #bfccdd;border-radius:8px;box-sizing:border-box}#firebase-sharing-modal [hidden],#cloud-scan-modal [hidden]{display:none!important}.cloud-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.cloud-member,.cloud-conflict,.cloud-invite-row{padding:12px;border:1px solid #d5deea;border-radius:10px;margin-top:10px;overflow-wrap:anywhere}.cloud-share-toggle{display:inline-flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap;padding:6px 8px;border:1px solid #b8c9df;border-radius:7px;background:#f5f9ff}.cloud-share-toggle input{width:16px;height:16px;accent-color:#23734b}.cloud-state{font-size:11px;padding:3px 6px;border-radius:5px;background:#e7efff;color:#254d85}.cloud-state[data-state=conflict],.cloud-state[data-state=error]{background:#ffe9e6;color:#9b3027}#cloud-invite-canvas{max-width:100%;height:auto;display:block;margin:12px auto}#cloud-camera{max-width:100%;max-height:45vh;border-radius:10px;background:#111}#cloud-config{margin-top:26px;font-size:12px}#cloud-status{padding:12px;background:#eef5ff;border-radius:9px;font-weight:600}#cloud-members h3,#cloud-invites h3{margin-top:24px}';document.head.append(style);
  function button(text,action){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent=text;b.onclick=()=>Promise.resolve(action()).catch(e=>status(explain(e)));return b;}
  function paint(){
   if(!$('cloud-status'))return;
@@ -6692,15 +6711,18 @@ firebase/app/dist/esm/index.esm.js:
   }
   const conflicts=$('cloud-conflicts');conflicts.replaceChildren();for(const [id,value]of Object.entries(state.conflicts)){const row=savedEstimates.find(item=>item.id===id),div=document.createElement('div');div.className='cloud-conflict';const title=document.createElement('p');title.textContent='共有側と変更が重なっています：'+(row?.estNo||'')+' '+(row?.subject||'')+(value.remote.deleted?'（共有側で削除済み）':'');div.append(title,button('共有側を採用',()=>resolveConflict(id,false)));if(canEditRecord({id})&&!value.remote.deleted)div.append(button('端末側の内容を反映',()=>resolveConflict(id,true)));conflicts.append(div);}
  }
- function decorate(){const tbody=$('db-list-tbody');if(!tbody)return;for(const row of tbody.querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId;if(!id)continue;row.querySelectorAll('[data-cloud-control]').forEach(el=>el.remove());const m=state.maps[id],host=row.lastElementChild.querySelector('div')||row.lastElementChild;if(m){const label=document.createElement('span');label.dataset.cloudControl='true';label.dataset.state=m.status;label.className='cloud-state';label.title='登録者ID: '+m.ownerUid;label.textContent=({shared:canEditRecord({id})?'共有中':'共有（閲覧）',pending:'共有待ち',sending:'送信中',error:'共有エラー',conflict:'競合'})[m.status]||'共有';host.append(label);const remove=row.querySelector('[data-db-action="delete"]');if(remove&&!canEditRecord({id}))remove.disabled=true;}else if(active()){const b=button('共有する',()=>share(id));b.dataset.cloudControl='true';host.append(b);}}}
+ function decorate(){const tbody=$('db-list-tbody');if(!tbody)return;for(const row of tbody.querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId;if(!id)continue;row.querySelectorAll('[data-cloud-control]').forEach(el=>el.remove());const m=state.maps[id],host=row.lastElementChild.querySelector('div')||row.lastElementChild,off=state.pending[id]?.unshare===true;
+  const toggle=document.createElement('label');toggle.dataset.cloudControl='true';toggle.className='cloud-share-toggle';const input=document.createElement('input');input.type='checkbox';input.dataset.cloudShareId=id;input.setAttribute('aria-label','共有する');input.checked=!!m&&!m.sharingOff&&!off;input.disabled=!active()||isReadOnly||fileBusy||!!off||!!m&&!canEditRecord({id});input.onchange=()=>{const on=input.checked;input.disabled=true;void Promise.resolve(on?share(id):unshare(id)).catch(e=>status(explain(e))).finally(decorate);};toggle.append(input,document.createTextNode('共有する'));host.append(toggle);
+  if(m){const label=document.createElement('span');label.dataset.cloudControl='true';label.dataset.state=m.status;label.className='cloud-state';label.title='登録者ID: '+m.ownerUid;label.textContent=off?'共有オフの反映待ち':({private:'端末内のみ',shared:canEditRecord({id})?'共有中':'共有（閲覧）',pending:'共有待ち',sending:'送信中',error:'共有エラー',conflict:'競合'})[m.status]||'共有';host.append(label);const remove=row.querySelector('[data-db-action="delete"]');if(remove&&!canEditRecord({id}))remove.disabled=true;}
+ }}
  function act(id,fn){$(id).onclick=async()=>{try{lastError='';await fn();paint();}catch(e){status(explain(e));}};}
  act('cloud-admin-open',()=>{mode='admin'});$('cloud-join-open').onclick=showScanner;$('cloud-join-again').onclick=showScanner;
  act('cloud-signin',()=>authenticate(false));act('cloud-signup',()=>authenticate(true));act('cloud-signout',()=>F.signOut(auth));act('cloud-reset-password',async()=>{await initialize();await F.sendPasswordResetEmail(auth,$('cloud-email').value.trim());status('再設定用のメールを送信しました。');});act('cloud-retry',async()=>{if(db)F.goOnline(db);await flush();});act('cloud-team-create',createTeam);act('cloud-invite-create',issueInvitation);act('cloud-join-submit',submitInvitation);act('cloud-invite-save',saveInvitationImage);act('cloud-invite-revoke',()=>revokeInvitation(qrPayload?.inviteId));$('cloud-public-app-url-save').onclick=()=>savePublicAppURL().then(()=>{$('cloud-invite-status').textContent='公開URLを保存しました。'}).catch(e=>{$('cloud-invite-status').textContent=explain(e);});
  act('cloud-config-save',async()=>{const firebase=validateConfig($('cloud-config-json').value);await useFirebase(firebase);status('接続先を保存しました。');});
  $('cloud-team-code').oninput=()=>{$('cloud-team-code').dataset.edited='1';};
  act('cloud-team-join',async()=>{if(!user||user.isAnonymous)throw Error('参加者はQRから参加してください。');const team=$('cloud-team-code').value.trim();if(!validID(team))throw Error('共有グループコードを確認してください。');if(config.teamId!==team&&Object.keys(state.maps).length)throw Error('既存の共有書類があるため共有先を変更できません。');const ref=F.ref(db,'estimateInvoice/v1/teams/'+team+'/members/'+user.uid),existing=(await F.get(ref)).val();if(!existing)await F.set(ref,{name:config.name,email:user.email||'',role:'member',status:'pending',createdAt:F.serverTimestamp()});config.teamId=team;$('cloud-team-code').dataset.edited='';saveConfig();attachTeam();});
- window.SharedWorkspace={...window.SharedWorkspace,parseInvitation,roleInfo:()=>({admin:isAdmin(),participant:!!user&&(user.isAnonymous||member?.role==='member'),name:member?.name||config?.name||''})};
- $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>データ共有：</strong>管理者は上部の「データ共有」から参加用QR（ID）を発行します。参加者はQRを読み取って名前だけ入力し、管理者の初回承認後は同じ端末で継続利用できます。利用者登録を削除すると、そのIDの共有利用を停止します。操作バーは上部に固定され、その下の一覧・入力画面をスクロールできます。</p>');
+ window.SharedWorkspace={...window.SharedWorkspace,parseInvitation,roleInfo:()=>({admin:isAdmin(),participant:!!user&&(user.isAnonymous||member?.role==='member'),uid:user?.uid||'',name:member?.name||config?.name||''})};
+ $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>データ共有：</strong>管理者は上部の「データ共有」から参加用QR（ID）を発行します。参加者はQRを読み取って名前だけ入力し、管理者の初回承認後は同じ端末で継続利用できます。書類一覧の「共有する」をオン・オフで切り替えられます。オフでは登録者の端末に残し、他の人の共有一覧から外します。全端末を最新版へ更新してください。利用者登録を削除すると、そのIDの共有利用を停止します。操作バーは上部に固定され、その下の一覧・入力画面をスクロールできます。</p>');
  window.addEventListener('app-storage-ready',()=>{paint();void(async()=>{const code=new URLSearchParams(location.hash.slice(1)).get('join');if(code){modal.classList.remove('hidden');$('cloud-status').textContent='参加用QRを確認しています…';try{await beginInvitation(code);history.replaceState(null,'',location.pathname+location.search);}catch(e){status(explain(e));}return;}if(config?.firebase)await initialize();})().catch(e=>status(explain(e)));});paint();
 })();
 </script>
@@ -6757,27 +6779,32 @@ firebase/app/dist/esm/index.esm.js:
 </script>
 <script id="app-enhancements">(() => {
  const $=id=>document.getElementById(id),clean=value=>typeof value==='string'?value.replace(/[\r\n]/g,' ').trim().slice(0,80):'';
- const group=document.createElement('div');group.innerHTML='<label for="in-prepared-by" class="block text-xs font-semibold text-slate-600 mb-1">見積書作成担当者（自社・任意）</label><input type="text" id="in-prepared-by" maxlength="80" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="例：山田 太郎"><small class="prepared-by-help">見積書・請求書の下部に表示します。</small>';$('in-client-person').parentElement.after(group);
- const normalize=DocumentFeatures.normalize;DocumentFeatures.normalize=raw=>({...normalize(raw),preparedBy:clean(raw?.preparedBy)});
- const collect=DocumentFeatures.collect;DocumentFeatures.collect=()=>({...collect(),preparedBy:clean($('in-prepared-by').value)});
- const set=DocumentFeatures.set;DocumentFeatures.set=raw=>{$('in-prepared-by').value=clean(raw?.preparedBy);set(raw)};
- const reset=DocumentFeatures.reset;DocumentFeatures.reset=()=>{reset();$('in-prepared-by').value=''};
+ const group=document.createElement('div');group.innerHTML='<label for="in-prepared-by" class="block text-xs font-semibold text-slate-600 mb-1">見積書作成担当者</label><input type="text" id="in-prepared-by" maxlength="80" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="例：山田 太郎"><small class="prepared-by-help">登録した名前を自動表示します。変更できるのは管理者だけです。</small>';$('in-client-person').parentElement.after(group);
+ let creator={name:'',uid:''};
+ const identity=()=>window.SharedWorkspace?.roleInfo?.()||{};
+ function assignCreator(raw){const role=identity();creator={name:clean(raw?.preparedBy),uid:typeof raw?.preparedByUid==='string'?raw.preparedByUid.slice(0,128):''};if(role.uid&&role.name&&!creator.uid){if(role.participant||!creator.name)creator.name=clean(role.name);creator.uid=role.uid;}if($('in-prepared-by'))$('in-prepared-by').value=creator.name;}
+ function syncCreator(){const role=identity();if(role.uid&&role.name&&!creator.uid){assignCreator(creator.name?{preparedBy:creator.name}:null);try{const base=JSON.parse(formBaseline),now=collectFormData(),keys=Object.keys(now);if(keys.filter(k=>!['preparedBy','preparedByUid'].includes(k)).every(k=>JSON.stringify(base[k])===JSON.stringify(now[k])))formBaseline=JSON.stringify(now);}catch{}if(window.AppRecovery?.ready()){updatePreview();updateDirtyStatus();void AppRecovery.saveNow();}}$('in-prepared-by').readOnly=!role.admin;}
+ const normalize=DocumentFeatures.normalize;DocumentFeatures.normalize=raw=>({...normalize(raw),preparedBy:clean(raw?.preparedBy),preparedByUid:typeof raw?.preparedByUid==='string'?raw.preparedByUid.slice(0,128):''});
+ const collect=DocumentFeatures.collect;DocumentFeatures.collect=()=>{const role=identity();return {...collect(),preparedBy:role.admin?(clean($('in-prepared-by').value)||clean(role.name)):creator.name||clean(role.name),preparedByUid:creator.uid||role.uid||''}};
+ const set=DocumentFeatures.set;DocumentFeatures.set=raw=>{assignCreator(raw);set(raw);syncCreator()};
+ const reset=DocumentFeatures.reset;DocumentFeatures.reset=()=>{assignCreator(null);reset();syncCreator()};
  const footer=document.createElement('div');footer.id='pv-prepared-by';$('estimate-paper').append(footer);
- const preview=updatePreview;window.updatePreview=()=>{preview();const name=clean($('in-prepared-by').value);footer.textContent=name?'作成担当者：'+name:'';footer.hidden=!name;};
+ const preview=updatePreview;window.updatePreview=()=>{preview();const name=clean(collectFormData().preparedBy);footer.textContent=name?'作成担当者：'+name:'';footer.hidden=!name;};
  const draw=DocumentFeatures.drawSeal;DocumentFeatures.drawSeal=async(pdf,page,data)=>{await draw(pdf,page,data);if(!clean(data.preparedBy))return;for(const target of pdf.getPages()){const h=target.getHeight();await PDFFieldText.draw(pdf,target,{key:'preparedBy',rect:[28,h-33,277,h-6],x:30,baseline:h-14,size:9,lineHeight:10.5,multiline:true},'作成担当者：'+clean(data.preparedBy));}};
- $('in-prepared-by').addEventListener('input',()=>{updatePreview();updateDirtyStatus();void AppRecovery.saveNow()});
- function upgradeBaseline(){try{const old=JSON.parse(formBaseline);if(!Object.hasOwn(old,'preparedBy')){old.preparedBy='';formBaseline=JSON.stringify(Object.fromEntries(Object.keys(collectFormData()).filter(k=>k in old).map(k=>[k,old[k]])));}}catch{}}
+ $('in-prepared-by').addEventListener('input',()=>{if(!identity().admin){$('in-prepared-by').value=creator.name;return;}creator.name=clean($('in-prepared-by').value);updatePreview();updateDirtyStatus();void AppRecovery.saveNow()});
+ $('in-prepared-by').addEventListener('blur',()=>{if(identity().admin&&!clean($('in-prepared-by').value)){$('in-prepared-by').value=clean(identity().name);creator.name=$('in-prepared-by').value;updatePreview();updateDirtyStatus();}});
+ function upgradeBaseline(){try{const old=JSON.parse(formBaseline);if(!Object.hasOwn(old,'preparedBy')||!Object.hasOwn(old,'preparedByUid')){old.preparedBy=old.preparedBy||'';old.preparedByUid=old.preparedByUid||'';formBaseline=JSON.stringify(Object.fromEntries(Object.keys(collectFormData()).filter(k=>k in old).map(k=>[k,old[k]])));}}catch{}}
  const badge=document.createElement('span');badge.id='app-role-badge';badge.setAttribute('role','status');badge.setAttribute('aria-live','polite');document.querySelector('header h1').append(badge);
  function showRole(){const role=window.SharedWorkspace?.roleInfo?.()||{};badge.textContent=role.admin?'アプリ管理者':'入力用';badge.dataset.role=role.admin?'admin':'input';badge.title=role.name?role.name:role.participant?'利用者として登録済み':'利用者登録前';document.title='見積書・請求書 作成管理【'+(role.admin?'管理者':'入力用')+'】';}
- window.AppPresentation={showRole};showRole();
+ window.AppPresentation={showRole:()=>{showRole();syncCreator()},applyCreator:raw=>{const before=collectFormData();assignCreator(raw);try{const base=JSON.parse(formBaseline);if(base.preparedBy===before.preparedBy){base.preparedBy=creator.name;base.preparedByUid=creator.uid;formBaseline=JSON.stringify(base);}}catch{}syncCreator();updatePreview();updateDirtyStatus();}};showRole();
  const tools=$('ui-tools'),menu=tools.querySelector('.ui-tools-menu');
  function placeMenu(){if(!tools.open)return;const rect=tools.querySelector('summary').getBoundingClientRect(),vp=window.visualViewport,screenBottom=(vp?.offsetTop||0)+(vp?.height||innerHeight),headerBottom=document.querySelector('header').getBoundingClientRect().bottom,width=Math.min(300,innerWidth-24),top=Math.max(headerBottom+5,Math.min(rect.bottom+8,screenBottom-145));Object.assign(menu.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12))+'px',right:'auto',width:width+'px',maxHeight:Math.max(75,screenBottom-top-12)+'px'});}
  tools.addEventListener('toggle',placeMenu);window.addEventListener('resize',placeMenu);window.addEventListener('scroll',placeMenu,{passive:true});window.visualViewport?.addEventListener('resize',placeMenu);window.visualViewport?.addEventListener('scroll',placeMenu);
  const floating=document.createElement('button');floating.type='button';floating.id='ui-exit-floating';floating.className='ui-button ui-danger no-print';floating.textContent='アプリを終了';floating.onclick=()=>requestExit();document.body.append(floating);
- const access=updateAccessControls;updateAccessControls=()=>{access();floating.disabled=fileBusy||exitConfirmed;};
+ const access=updateAccessControls;updateAccessControls=()=>{access();syncCreator();floating.disabled=fileBusy||exitConfirmed;};
  const style=document.createElement('style');style.textContent='#ui-tools:not([open])>.ui-tools-menu{display:none!important}#firebase-sharing-open[hidden]{display:none!important}.prepared-by-help{display:block;font-size:11px;color:#52657d;margin-top:5px}header h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#app-role-badge{display:inline-block;font-size:11px;line-height:1.5;padding:3px 8px;border-radius:6px;background:#dbeafe;color:#163f79;white-space:nowrap;letter-spacing:0;font-weight:700}#app-role-badge[data-role=admin]{background:#d8f2df;color:#185b2c}#pv-prepared-by{position:absolute;left:38px;bottom:10px;max-width:44%;font-size:11px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap;color:#222}.ui-tools-menu{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;z-index:70;-webkit-overflow-scrolling:touch}#ui-exit-floating{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:35;min-height:44px;box-shadow:0 3px 15px #651b2220;background:#fff2f2;border:1px solid #edbfc5;color:#ad182a;font-weight:700}#ui-scroll-top{bottom:calc(74px + env(safe-area-inset-bottom))!important}body{padding-bottom:78px!important}body:has(.app-overlay:not(.hidden)) #ui-exit-floating,body:has(#ended-modal:not(.hidden)) #ui-exit-floating{visibility:hidden;pointer-events:none}@media print{#ui-exit-floating{display:none!important}body{padding-bottom:0!important}}';document.head.append(style);
- window.addEventListener('app-storage-ready',()=>{upgradeBaseline();showRole();updatePreview();updateAccessControls()});
- $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>担当者・利用区分：</strong>入力画面に見積書作成担当者を記入できます。タイトル横に「アプリ管理者」「入力用」を表示します。入力用の通常画面では「データ共有」を表示しません。利用者登録・利用者情報は「その他の操作」から開けます。</p><p><strong>その他の操作と終了：</strong>メニュー内を上下にスクロールして下の項目まで選べます。右下の「アプリを終了」でも、バックアップを確認してから終了します。</p>');
+ window.addEventListener('app-storage-ready',()=>{upgradeBaseline();showRole();syncCreator();updatePreview();updateAccessControls()});
+ $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>担当者・利用区分：</strong>見積書作成担当者は登録名を自動表示し、管理者だけが変更できます。タイトル横に「アプリ管理者」「入力用」を表示します。入力用の通常画面では「データ共有」を表示しません。利用者登録・利用者情報は「その他の操作」から開けます。</p><p><strong>その他の操作と終了：</strong>メニュー内を上下にスクロールして下の項目まで選べます。右下の「アプリを終了」でも、バックアップを確認してから終了します。</p>');
 })();
 </script>
 <script src="./pwa.js"></script>
