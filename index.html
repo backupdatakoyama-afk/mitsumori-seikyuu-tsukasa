@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.6.0">
+<meta name="application-version" content="1.7.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -1237,6 +1237,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
                                 <th class="py-3 px-4">発行日</th>
                                 <th class="py-3 px-4">顧客名</th>
                                 <th class="py-3 px-4">件名 / 場所</th>
+                                <th class="py-3 px-4">見積担当者</th>
                                 <th class="py-3 px-4 text-right">合計金額</th>
                                 <th class="py-3 px-4 text-center">操作</th>
                             </tr>
@@ -2209,6 +2210,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                         <div class="font-medium text-slate-800">${escapeHtml(est.subject || '(件名なし)')}</div>
                         <div class="text-xs text-slate-500">${escapeHtml(est.location || '')}</div>
                     </td>
+                    <td data-label="見積担当者" class="py-3 px-4 text-slate-700 text-sm prepared-by-cell">${escapeHtml(est.preparedBy || '未設定')}</td>
                     <td data-label="合計金額" class="py-3 px-4 text-right font-bold text-slate-900">¥${Number(est.total || 0).toLocaleString()}</td>
                     <td data-label="操作" class="py-3 px-4">
                         <div class="flex items-center justify-center gap-1.5">
@@ -6563,7 +6565,7 @@ firebase/app/dist/esm/index.esm.js:
  // Invitation UI is appended inside the shared workspace closure.
  let mode='choose',pendingInvite=null,qrPayload=null,qrInfo=null,cameraStream=null,cameraFrame=0,lastFrame=0,joining=false,issuing=false,cameraGeneration=0;
  const PREFIX='tsukasa-share:1:',DEFAULT_PUBLIC_APP_URL='https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/';
- const inviteDeletes=new Set();
+ const inviteDeletes=new Set(),memberDeletes=new Set();
  function publicAppURL(value){const u=new URL(value||DEFAULT_PUBLIC_APP_URL);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname==='localhost'||/^(127\.|192\.168\.|10\.)/.test(u.hostname))throw Error('参加用アプリを公開したHTTPSのURLを入力してください。');u.hash='';u.search='';return u.href;}
  function invitationURL(code){const fallback=location.protocol==='https:'?location.href:DEFAULT_PUBLIC_APP_URL,u=new URL(publicAppURL(config?.inviteAppURL||fallback));u.hash=new URLSearchParams({join:code}).toString();return u.href;}
  const saveConfig=()=>localStorage.setItem(CFG,JSON.stringify(config));
@@ -6586,7 +6588,8 @@ firebase/app/dist/esm/index.esm.js:
  async function beginInvitation(text){
   const value=parseInvitation(text);if(Object.keys(state.maps).length&&config.teamId!==value.teamId)throw Error('既存の共有書類があるため、この端末の共有先を変更できません。');
   await useFirebase(value.firebase);if(!auth.currentUser)await F.signInAnonymously(auth);user=auth.currentUser;
-  const own=(await F.get(F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/members/'+user.uid))).val();
+  let own=(await F.get(F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/members/'+user.uid))).val();
+  if(user.isAnonymous&&(own?.status==='removed'||!own&&config.teamId===value.teamId)){await F.signOut(auth);const result=await F.signInAnonymously(auth);user=result.user;own=null;}
   if(own&&['active','pending','blocked'].includes(own.status)){config.teamId=value.teamId;config.name=own.name;saveConfig();attachTeam();pendingInvite=null;stopCamera();$('cloud-scan-modal').classList.add('hidden');modal.classList.remove('hidden');lastError='';paint();return;}
   const info=(await F.get(F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/invites/'+value.inviteId)).catch(e=>{if(String(e.code||e.message).toLowerCase().includes('permission'))throw Error('使用済み・無効・期限切れのQRです。管理者から新しいQRを受け取ってください。');throw e;})).val();
   if(!info||info.revoked||info.expiresAt<=Date.now()+clockOffset||info.claimedByUid&&info.claimedByUid!==user.uid||own?.status==='removed'&&own.inviteId===value.inviteId)throw Error('使用済み・無効・期限切れのQRです。管理者から新しいQRを受け取ってください。');
@@ -6601,7 +6604,7 @@ firebase/app/dist/esm/index.esm.js:
    let claimed=value.info.claimedByUid===user.uid;if(!claimed){const result=await F.runTransaction(reference,current=>{const inv=current||value.info;if(inv.revoked||inv.expiresAt<=Date.now()+clockOffset||inv.claimedByUid)return;return {...inv,claimedByUid:user.uid,claimedAt:F.serverTimestamp()};},{applyLocally:false});claimed=result.committed;if(!claimed)claimed=(await F.get(reference)).val()?.claimedByUid===user.uid;}
    if(!claimed)throw Error('このQRは使用できません。管理者から新しいQRを受け取ってください。');
    const memberRef=F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/members/'+user.uid),old=(await F.get(memberRef)).val();
-   if(!old||old.status==='removed')await F.set(memberRef,{name,email:user.email||'',role:'member',status:'pending',createdAt:old?.createdAt||F.serverTimestamp(),inviteId:value.inviteId});
+   if(!old||old.status==='removed')await F.set(memberRef,{name,email:user.email||'',role:'member',status:'pending',createdAt:F.serverTimestamp(),inviteId:value.inviteId});
    config.name=name;config.teamName=value.info.teamName;config.teamId=value.teamId;saveConfig();pendingInvite=null;lastError='';mode='choose';attachTeam();await persist();
    void F.updateProfile(user,{displayName:name}).catch(()=>{});
   }finally{joining=false;paint();}
@@ -6646,8 +6649,14 @@ firebase/app/dist/esm/index.esm.js:
  async function revokeInvitation(id){if(!isAdmin())return;await F.update(r('invites/'+id),{revoked:true});if(qrPayload?.inviteId===id)$('cloud-invite-modal').classList.add('hidden');}
  async function removeMember(uid){
   if(!isAdmin()||uid===user.uid)return;
-  if(await askDecision('利用者登録を削除',members[uid].name+' さんの共有利用を停止します。共有済み書類は残し、管理者が管理します。削除済み一覧から登録を戻すこともできます。',[['remove','登録を削除する'],['cancel','戻る']])!=='remove')return;
+  if(await askDecision('利用者登録を削除',members[uid].name+' さんの共有利用を停止します。共有済み書類は残し、管理者が管理します。再参加する場合は新しいQRから新規登録します。',[['remove','登録を削除する'],['cancel','戻る']])!=='remove')return;
   await F.update(r('members/'+uid),{status:'removed'});
+ }
+ async function purgeMember(uid){
+  if(!isAdmin()||uid===user.uid||memberDeletes.has(uid))return;
+  const current=(await F.get(r('members/'+uid))).val();if(!current||current.status!=='removed')throw Error('先に利用者登録を削除してください。');
+  if(await askDecision('削除済みの登録を完全削除',current.name+' さんの登録情報と使用した参加用QRを完全に削除します。元の登録へは戻せません。共有済み書類と記載された担当者名は残り、管理者が管理します。再参加は新しいQRからの新規登録です。',[['cancel','戻る'],['purge','登録を完全削除する']])!=='purge')return;
+  memberDeletes.add(uid);paint();try{const all=(await F.get(r('invites'))).val()||{},updates={['members/'+uid]:null};for(const [id,inv]of Object.entries(all))if(inv.claimedByUid===uid)updates['invites/'+id]=null;await F.update(r(''),updates);showToast('利用者登録を完全削除しました。再参加は新しいQRを発行してください。','success');}finally{memberDeletes.delete(uid);paint();}
  }
  async function saveInvitationImage(){
   if(!qrPayload)return;const canvas=$('cloud-invite-canvas'),blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob)throw Error('QR画像を保存できません。');
@@ -6700,9 +6709,9 @@ firebase/app/dist/esm/index.esm.js:
   const pending=Object.keys(state.pending).length;
   const membershipNotice=member?.status==='removed'?'管理者がこの利用者登録を削除しました。再参加には新しいQRが必要です。':member?.status==='blocked'?'管理者により共有が停止されています。':'';
   $('cloud-status').textContent=membershipNotice||lastError||(!config?.firebase?'接続先の設定が必要です。':pendingInvite?'参加用QRを確認しました。お名前を入力してください。':!user?'参加者はQRから、管理者は初回登録から始めます。':member?.status==='pending'?'管理者の承認待ちです。承認されると自動で共有を開始します。':member?.status==='removed'?'管理者がこの利用者登録を削除しました。再参加には新しいQRが必要です。':member?.status==='blocked'?'管理者により共有が停止されています。':!config.teamId?'参加用QRを読み取るか、管理者として共有を開始してください。':active()?(connected?'共有に接続しています。登録は継続中です。':'オフラインです。変更は端末に保持し、接続後に送ります。')+(pending?' 送信待ち '+pending+'件。':''):'共有への参加を確認しています。');
-  const list=$('cloud-members');list.replaceChildren();if(isAdmin()){
-   const h=document.createElement('h3');h.textContent='参加者・承認';list.append(h);const removed=document.createElement('details'),summary=document.createElement('summary');summary.textContent='削除済みの登録';removed.append(summary);
-   for(const [uid,value]of Object.entries(members)){const div=document.createElement('div');div.className='cloud-member';const text=document.createElement('p');text.textContent=value.name+' ／ '+({active:'利用中',pending:'承認待ち',blocked:'停止中',removed:'削除済み'}[value.status]||value.status)+'\nID: '+uid;div.append(text);if(uid!==user.uid){if(value.status==='removed')div.append(button('登録を戻す',()=>F.update(r('members/'+uid),{status:'active'})));else{if(value.status!=='active')div.append(button('承認する',()=>F.update(r('members/'+uid),{status:'active'})));div.append(button('登録を削除',()=>removeMember(uid)));}}(value.status==='removed'?removed:list).append(div);}
+  const list=$('cloud-members'),removedOpen=list.querySelector('details')?.open;list.replaceChildren();if(isAdmin()){
+   const h=document.createElement('h3');h.textContent='参加者・承認';list.append(h);const removed=document.createElement('details'),summary=document.createElement('summary');summary.textContent='削除済みの登録';removed.open=!!removedOpen;removed.append(summary);
+   for(const [uid,value]of Object.entries(members)){const div=document.createElement('div');div.className='cloud-member';div.dataset.memberUid=uid;const text=document.createElement('p');text.textContent=value.name+' ／ '+({active:'利用中',pending:'承認待ち',blocked:'停止中',removed:'削除済み'}[value.status]||value.status)+'\nID: '+uid;div.append(text);if(uid!==user.uid){if(value.status==='removed'){const del=button('完全削除',()=>purgeMember(uid));del.disabled=memberDeletes.has(uid);div.append(del);}else{if(value.status!=='active')div.append(button('承認する',()=>F.update(r('members/'+uid),{status:'active'})));div.append(button('登録を削除',()=>removeMember(uid)));}}(value.status==='removed'?removed:list).append(div);}
    if(removed.children.length>1)list.append(removed);
   }
   const history=$('cloud-invites'),historyOpen=history.querySelector('details')?.open;history.replaceChildren();if(isAdmin()){
@@ -6721,8 +6730,8 @@ firebase/app/dist/esm/index.esm.js:
  act('cloud-config-save',async()=>{const firebase=validateConfig($('cloud-config-json').value);await useFirebase(firebase);status('接続先を保存しました。');});
  $('cloud-team-code').oninput=()=>{$('cloud-team-code').dataset.edited='1';};
  act('cloud-team-join',async()=>{if(!user||user.isAnonymous)throw Error('参加者はQRから参加してください。');const team=$('cloud-team-code').value.trim();if(!validID(team))throw Error('共有グループコードを確認してください。');if(config.teamId!==team&&Object.keys(state.maps).length)throw Error('既存の共有書類があるため共有先を変更できません。');const ref=F.ref(db,'estimateInvoice/v1/teams/'+team+'/members/'+user.uid),existing=(await F.get(ref)).val();if(!existing)await F.set(ref,{name:config.name,email:user.email||'',role:'member',status:'pending',createdAt:F.serverTimestamp()});config.teamId=team;$('cloud-team-code').dataset.edited='';saveConfig();attachTeam();});
- window.SharedWorkspace={...window.SharedWorkspace,parseInvitation,roleInfo:()=>({admin:isAdmin(),participant:!!user&&(user.isAnonymous||member?.role==='member'),uid:user?.uid||'',name:member?.name||config?.name||''})};
- $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>データ共有：</strong>管理者は上部の「データ共有」から参加用QR（ID）を発行します。参加者はQRを読み取って名前だけ入力し、管理者の初回承認後は同じ端末で継続利用できます。書類一覧の「共有する」をオン・オフで切り替えられます。オフでは登録者の端末に残し、他の人の共有一覧から外します。全端末を最新版へ更新してください。利用者登録を削除すると、そのIDの共有利用を停止します。操作バーは上部に固定され、その下の一覧・入力画面をスクロールできます。</p>');
+ window.SharedWorkspace={...window.SharedWorkspace,parseInvitation,preparerNames:()=>isAdmin()?Object.values(members).filter(m=>m.status==='active').map(m=>m.name):[],roleInfo:()=>({admin:isAdmin(),participant:!!user&&(user.isAnonymous||member?.role==='member'),uid:user?.uid||'',name:member?.name||config?.name||''})};
+ $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>データ共有：</strong>管理者は上部の「データ共有」から参加用QR（ID）を発行します。参加者はQRを読み取って名前だけ入力し、管理者の初回承認後は同じ端末で継続利用できます。書類一覧の「共有する」をオン・オフで切り替えられます。オフでは登録者の端末に残し、他の人の共有一覧から外します。全端末を最新版へ更新してください。利用者登録を削除すると、そのIDの共有利用を停止します。削除済み一覧の「完全削除」で登録情報と使用済みQRを消去できます。再参加は新しいQRから新規登録し、以前の書類の編集権限は引き継ぎません。操作バーは上部に固定され、その下の一覧・入力画面をスクロールできます。</p>');
  window.addEventListener('app-storage-ready',()=>{paint();void(async()=>{const code=new URLSearchParams(location.hash.slice(1)).get('join');if(code){modal.classList.remove('hidden');$('cloud-status').textContent='参加用QRを確認しています…';try{await beginInvitation(code);history.replaceState(null,'',location.pathname+location.search);}catch(e){status(explain(e));}return;}if(config?.firebase)await initialize();})().catch(e=>status(explain(e)));});paint();
 })();
 </script>
@@ -6779,20 +6788,28 @@ firebase/app/dist/esm/index.esm.js:
 </script>
 <script id="app-enhancements">(() => {
  const $=id=>document.getElementById(id),clean=value=>typeof value==='string'?value.replace(/[\r\n]/g,' ').trim().slice(0,80):'';
- const group=document.createElement('div');group.innerHTML='<label for="in-prepared-by" class="block text-xs font-semibold text-slate-600 mb-1">見積書作成担当者</label><input type="text" id="in-prepared-by" maxlength="80" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="例：山田 太郎"><small class="prepared-by-help">登録した名前を自動表示します。変更できるのは管理者だけです。</small>';$('in-client-person').parentElement.after(group);
- let creator={name:'',uid:''};
+ const group=document.createElement('div');group.innerHTML='<label id="prepared-by-label" for="in-prepared-by" class="block text-xs font-semibold text-slate-600 mb-1">見積書作成担当者</label><input type="text" id="in-prepared-by" maxlength="80" readonly class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"><div id="prepared-by-admin" hidden><div class="prepared-by-controls"><select id="in-prepared-by-select" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" aria-labelledby="prepared-by-label"></select><button type="button" id="prepared-by-add" class="ui-button">新規担当者を追加</button></div><div id="prepared-by-new" hidden><label for="prepared-by-new-name">追加する担当者名</label><input id="prepared-by-new-name" maxlength="80" autocomplete="off" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"><div class="app-actions"><button type="button" id="prepared-by-confirm" class="ui-button ui-primary">追加して選択</button><button type="button" id="prepared-by-cancel" class="ui-button">戻る</button></div><p id="prepared-by-error" role="status"></p></div></div><small class="prepared-by-help">入力者の担当者名は登録名を自動表示します。管理者は担当者を選択・追加できます。担当者名を変えても書類の編集権限は変わりません。</small>';$('in-client-person').parentElement.after(group);
+ let creator={name:'',uid:''};const STAFF_KEY='tsukasa-estimate-preparers-v1';let staffNames=[];
+ try{const stored=JSON.parse(localStorage.getItem(STAFF_KEY)||'[]');if(Array.isArray(stored))staffNames=[...new Set(stored.map(clean).filter(Boolean))].slice(0,200);}catch{}
  const identity=()=>window.SharedWorkspace?.roleInfo?.()||{};
- function assignCreator(raw){const role=identity();creator={name:clean(raw?.preparedBy),uid:typeof raw?.preparedByUid==='string'?raw.preparedByUid.slice(0,128):''};if(role.uid&&role.name&&!creator.uid){if(role.participant||!creator.name)creator.name=clean(role.name);creator.uid=role.uid;}if($('in-prepared-by'))$('in-prepared-by').value=creator.name;}
- function syncCreator(){const role=identity();if(role.uid&&role.name&&!creator.uid){assignCreator(creator.name?{preparedBy:creator.name}:null);try{const base=JSON.parse(formBaseline),now=collectFormData(),keys=Object.keys(now);if(keys.filter(k=>!['preparedBy','preparedByUid'].includes(k)).every(k=>JSON.stringify(base[k])===JSON.stringify(now[k])))formBaseline=JSON.stringify(now);}catch{}if(window.AppRecovery?.ready()){updatePreview();updateDirtyStatus();void AppRecovery.saveNow();}}$('in-prepared-by').readOnly=!role.admin;}
+ const mayChoose=()=>{const role=identity();return role.admin&&!isReadOnly&&!fileBusy&&!exitConfirmed&&!(currentDocId&&savedEstimates.find(r=>r.id===currentDocId)?.invoiceIssued)&&!(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));};
+ function updateChoices(){const select=$('in-prepared-by-select'),names=[...new Set([clean(identity().name),...(window.SharedWorkspace?.preparerNames?.()||[]),...staffNames,...savedEstimates.map(r=>clean(r.preparedBy)),creator.name].map(clean).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.textContent='担当者を選択';select.append(empty);for(const name of names){const o=document.createElement('option');o.value=name;o.textContent=name;select.append(o);}select.value=creator.name;}
+ function assignCreator(raw){const role=identity();creator={name:clean(raw?.preparedBy),uid:typeof raw?.preparedByUid==='string'?raw.preparedByUid.slice(0,128):''};if(role.uid&&role.name&&!creator.uid){if(role.participant||!creator.name)creator.name=clean(role.name);creator.uid=role.uid;}$('in-prepared-by').value=creator.name;updateChoices();}
+ function syncCreator(){const role=identity();if(role.uid&&role.name&&!creator.uid){assignCreator(creator.name?{preparedBy:creator.name}:null);try{const base=JSON.parse(formBaseline),now=collectFormData(),keys=Object.keys(now);if(keys.filter(k=>!['preparedBy','preparedByUid'].includes(k)).every(k=>JSON.stringify(base[k])===JSON.stringify(now[k])))formBaseline=JSON.stringify(now);}catch{}if(window.AppRecovery?.ready()){updatePreview();updateDirtyStatus();void AppRecovery.saveNow();}}$('in-prepared-by').readOnly=true;$('in-prepared-by').hidden=!!role.admin;$('prepared-by-admin').hidden=!role.admin;$('prepared-by-label').htmlFor=role.admin?'in-prepared-by-select':'in-prepared-by';const editable=mayChoose();for(const id of ['in-prepared-by-select','prepared-by-add','prepared-by-new-name','prepared-by-confirm','prepared-by-cancel'])$(id).disabled=!editable;if(!editable)$('prepared-by-new').hidden=true;updateChoices();}
  const normalize=DocumentFeatures.normalize;DocumentFeatures.normalize=raw=>({...normalize(raw),preparedBy:clean(raw?.preparedBy),preparedByUid:typeof raw?.preparedByUid==='string'?raw.preparedByUid.slice(0,128):''});
- const collect=DocumentFeatures.collect;DocumentFeatures.collect=()=>{const role=identity();return {...collect(),preparedBy:role.admin?(clean($('in-prepared-by').value)||clean(role.name)):creator.name||clean(role.name),preparedByUid:creator.uid||role.uid||''}};
+ const collect=DocumentFeatures.collect;DocumentFeatures.collect=()=>({...collect(),preparedBy:creator.name||clean(identity().name),preparedByUid:creator.uid||identity().uid||''});
  const set=DocumentFeatures.set;DocumentFeatures.set=raw=>{assignCreator(raw);set(raw);syncCreator()};
  const reset=DocumentFeatures.reset;DocumentFeatures.reset=()=>{assignCreator(null);reset();syncCreator()};
  const footer=document.createElement('div');footer.id='pv-prepared-by';$('estimate-paper').append(footer);
  const preview=updatePreview;window.updatePreview=()=>{preview();const name=clean(collectFormData().preparedBy);footer.textContent=name?'作成担当者：'+name:'';footer.hidden=!name;};
  const draw=DocumentFeatures.drawSeal;DocumentFeatures.drawSeal=async(pdf,page,data)=>{await draw(pdf,page,data);if(!clean(data.preparedBy))return;for(const target of pdf.getPages()){const h=target.getHeight();await PDFFieldText.draw(pdf,target,{key:'preparedBy',rect:[28,h-33,277,h-6],x:30,baseline:h-14,size:9,lineHeight:10.5,multiline:true},'作成担当者：'+clean(data.preparedBy));}};
- $('in-prepared-by').addEventListener('input',()=>{if(!identity().admin){$('in-prepared-by').value=creator.name;return;}creator.name=clean($('in-prepared-by').value);updatePreview();updateDirtyStatus();void AppRecovery.saveNow()});
- $('in-prepared-by').addEventListener('blur',()=>{if(identity().admin&&!clean($('in-prepared-by').value)){$('in-prepared-by').value=clean(identity().name);creator.name=$('in-prepared-by').value;updatePreview();updateDirtyStatus();}});
+ function choose(name){if(!mayChoose()){syncCreator();return;}creator.name=clean(name)||clean(identity().name);$('in-prepared-by').value=creator.name;updateChoices();updatePreview();updateDirtyStatus();void AppRecovery.saveNow();}
+ $('in-prepared-by-select').onchange=()=>choose($('in-prepared-by-select').value);
+ $('in-prepared-by').oninput=()=>{$('in-prepared-by').value=creator.name;};
+ $('prepared-by-add').onclick=()=>{if(!mayChoose())return;$('prepared-by-new').hidden=false;$('prepared-by-error').textContent='';$('prepared-by-new-name').value='';$('prepared-by-new-name').focus();};
+ $('prepared-by-cancel').onclick=()=>{$('prepared-by-new').hidden=true;$('in-prepared-by-select').focus();};
+ $('prepared-by-confirm').onclick=()=>{if(!mayChoose())return;const name=clean($('prepared-by-new-name').value);if(!name){$('prepared-by-error').textContent='担当者名を入力してください。';return;}const next=[...new Set([...staffNames,name])];if(next.length>200){$('prepared-by-error').textContent='追加できる担当者名は200件までです。';return;}try{localStorage.setItem(STAFF_KEY,JSON.stringify(next));}catch{$('prepared-by-error').textContent='担当者名を保存できませんでした。端末の空き容量を確認してください。';return;}staffNames=next;choose(name);$('prepared-by-new').hidden=true;$('in-prepared-by-select').focus();};
+ $('prepared-by-new-name').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('prepared-by-confirm').click();}else if(e.key==='Escape'){e.preventDefault();$('prepared-by-cancel').click();}};
  function upgradeBaseline(){try{const old=JSON.parse(formBaseline);if(!Object.hasOwn(old,'preparedBy')||!Object.hasOwn(old,'preparedByUid')){old.preparedBy=old.preparedBy||'';old.preparedByUid=old.preparedByUid||'';formBaseline=JSON.stringify(Object.fromEntries(Object.keys(collectFormData()).filter(k=>k in old).map(k=>[k,old[k]])));}}catch{}}
  const badge=document.createElement('span');badge.id='app-role-badge';badge.setAttribute('role','status');badge.setAttribute('aria-live','polite');document.querySelector('header h1').append(badge);
  function showRole(){const role=window.SharedWorkspace?.roleInfo?.()||{};badge.textContent=role.admin?'アプリ管理者':'入力用';badge.dataset.role=role.admin?'admin':'input';badge.title=role.name?role.name:role.participant?'利用者として登録済み':'利用者登録前';document.title='見積書・請求書 作成管理【'+(role.admin?'管理者':'入力用')+'】';}
@@ -6802,9 +6819,9 @@ firebase/app/dist/esm/index.esm.js:
  tools.addEventListener('toggle',placeMenu);window.addEventListener('resize',placeMenu);window.addEventListener('scroll',placeMenu,{passive:true});window.visualViewport?.addEventListener('resize',placeMenu);window.visualViewport?.addEventListener('scroll',placeMenu);
  const floating=document.createElement('button');floating.type='button';floating.id='ui-exit-floating';floating.className='ui-button ui-danger no-print';floating.textContent='アプリを終了';floating.onclick=()=>requestExit();document.body.append(floating);
  const access=updateAccessControls;updateAccessControls=()=>{access();syncCreator();floating.disabled=fileBusy||exitConfirmed;};
- const style=document.createElement('style');style.textContent='#ui-tools:not([open])>.ui-tools-menu{display:none!important}#firebase-sharing-open[hidden]{display:none!important}.prepared-by-help{display:block;font-size:11px;color:#52657d;margin-top:5px}header h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#app-role-badge{display:inline-block;font-size:11px;line-height:1.5;padding:3px 8px;border-radius:6px;background:#dbeafe;color:#163f79;white-space:nowrap;letter-spacing:0;font-weight:700}#app-role-badge[data-role=admin]{background:#d8f2df;color:#185b2c}#pv-prepared-by{position:absolute;left:38px;bottom:10px;max-width:44%;font-size:11px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap;color:#222}.ui-tools-menu{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;z-index:70;-webkit-overflow-scrolling:touch}#ui-exit-floating{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:35;min-height:44px;box-shadow:0 3px 15px #651b2220;background:#fff2f2;border:1px solid #edbfc5;color:#ad182a;font-weight:700}#ui-scroll-top{bottom:calc(74px + env(safe-area-inset-bottom))!important}body{padding-bottom:78px!important}body:has(.app-overlay:not(.hidden)) #ui-exit-floating,body:has(#ended-modal:not(.hidden)) #ui-exit-floating{visibility:hidden;pointer-events:none}@media print{#ui-exit-floating{display:none!important}body{padding-bottom:0!important}}';document.head.append(style);
+ const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.prepared-by-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.prepared-by-controls select{flex:1;min-width:160px}.prepared-by-cell{max-width:160px;overflow-wrap:anywhere}#prepared-by-new{margin-top:10px;padding:12px;border:1px solid #c8d8ca;border-radius:10px;background:#f3faf4}#ui-tools:not([open])>.ui-tools-menu{display:none!important}#firebase-sharing-open[hidden]{display:none!important}.prepared-by-help{display:block;font-size:11px;color:#52657d;margin-top:5px}header h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#app-role-badge{display:inline-block;font-size:11px;line-height:1.5;padding:3px 8px;border-radius:6px;background:#dbeafe;color:#163f79;white-space:nowrap;letter-spacing:0;font-weight:700}#app-role-badge[data-role=admin]{background:#d8f2df;color:#185b2c}#pv-prepared-by{position:absolute;left:38px;bottom:10px;max-width:44%;font-size:11px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap;color:#222}.ui-tools-menu{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;z-index:70;-webkit-overflow-scrolling:touch}#ui-exit-floating{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:35;min-height:44px;box-shadow:0 3px 15px #651b2220;background:#fff2f2;border:1px solid #edbfc5;color:#ad182a;font-weight:700}#ui-scroll-top{bottom:calc(74px + env(safe-area-inset-bottom))!important}body{padding-bottom:78px!important}body:has(.app-overlay:not(.hidden)) #ui-exit-floating,body:has(#ended-modal:not(.hidden)) #ui-exit-floating{visibility:hidden;pointer-events:none}@media print{#ui-exit-floating{display:none!important}body{padding-bottom:0!important}}';document.head.append(style);
  window.addEventListener('app-storage-ready',()=>{upgradeBaseline();showRole();syncCreator();updatePreview();updateAccessControls()});
- $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>担当者・利用区分：</strong>見積書作成担当者は登録名を自動表示し、管理者だけが変更できます。タイトル横に「アプリ管理者」「入力用」を表示します。入力用の通常画面では「データ共有」を表示しません。利用者登録・利用者情報は「その他の操作」から開けます。</p><p><strong>その他の操作と終了：</strong>メニュー内を上下にスクロールして下の項目まで選べます。右下の「アプリを終了」でも、バックアップを確認してから終了します。</p>');
+ $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>担当者・利用区分：</strong>見積書作成担当者は登録名を自動表示し、管理者だけがプルダウンで選択・新規追加できます。担当者名を変えても編集権限は変わりません。追加した担当者名はこの端末に保存します。タイトル横に「アプリ管理者」「入力用」を表示します。入力用の通常画面では「データ共有」を表示しません。利用者登録・利用者情報は「その他の操作」から開けます。</p><p><strong>その他の操作と終了：</strong>メニュー内を上下にスクロールして下の項目まで選べます。右下の「アプリを終了」でも、バックアップを確認してから終了します。</p>');
 })();
 </script>
 <script src="./pwa.js"></script>
