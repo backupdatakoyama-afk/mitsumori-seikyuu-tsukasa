@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.8.0">
+<meta name="application-version" content="1.8.1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -4496,7 +4496,7 @@ window.PDFFieldText = (() => {
   const style=document.createElement('style');style.textContent=`
   .document-kind-card{background:#eef4ff;border:1px solid #cbdaf5;border-radius:16px;padding:16px;margin-bottom:20px}.document-kind-card label{font-weight:700;display:block;font-size:13px;margin-bottom:6px}.document-kind-card select,.document-kind-card input,.document-kind-card textarea{width:100%;border:1px solid #b7c7df;border-radius:10px;padding:10px;background:white;font:inherit}.document-kind-card p{font-size:12px;color:#52657d;line-height:1.8}.invoice-fields{display:grid;gap:12px;margin-top:12px}.invoice-fields[hidden]{display:none}.seal-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.seal-controls input{width:100%}.seal-thumb{width:90px;height:90px;object-fit:contain;border:1px solid #d2dce8;background:repeating-conic-gradient(#f0f2f5 0% 25%,white 0% 50%) 50%/14px 14px;border-radius:10px}.seal-panel p{font-size:12px;line-height:1.8;color:#52657d}.seal-panel label{font-size:13px}.document-type-badge{display:block;width:max-content;background:#e9eff8;color:#23416e;border-radius:5px;padding:2px 7px;font:600 11px sans-serif;margin-bottom:5px}#estimate-paper{position:relative}#standard-company-seal{position:absolute;object-fit:contain;pointer-events:none}#estimate-paper.original-pdf-mode>#standard-company-seal{display:none!important}@media(max-width:520px){.seal-controls{grid-template-columns:1fr}.seal-controls label{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px}}
   `;document.head.append(style);
-  $('ui-basic-card').querySelector('h2').insertAdjacentHTML('afterend',`<div class="document-kind-card"><label for="in-document-type">作成する書類</label><select id="in-document-type"><option value="estimate">見積書</option><option value="invoice">請求書</option></select><p>見積内容を引き継ぐ場合は「請求書として作成」を押してください。元の見積書を残して、同じ番号の請求書を作成します。</p><button type="button" id="create-invoice" class="ui-button">この内容から請求書として作成</button><div class="invoice-fields" id="invoice-fields" hidden><label for="in-payment-due">支払期限<input id="in-payment-due" type="text" placeholder="例：2026年12月末日"></label><label for="in-bank-details">振込先<textarea id="in-bank-details" rows="4" maxlength="3000" placeholder="銀行名・支店名・預金種別・口座番号・口座名義"></textarea></label></div></div>`);
+  $('ui-basic-card').querySelector('h2').insertAdjacentHTML('afterend',`<div class="document-kind-card"><label for="in-document-type">作成する書類</label><select id="in-document-type"><option value="estimate">見積書</option><option value="invoice">請求書</option></select><p>見積内容を引き継ぐ場合は「請求書として作成」を押してください。案件を追加せず、同じ番号・同じ案件を請求書へ切り替えます。</p><button type="button" id="create-invoice" class="ui-button">この内容から請求書として作成</button><div class="invoice-fields" id="invoice-fields" hidden><label for="in-payment-due">支払期限<input id="in-payment-due" type="text" placeholder="例：2026年12月末日"></label><label for="in-bank-details">振込先<textarea id="in-bank-details" rows="4" maxlength="3000" placeholder="銀行名・支店名・預金種別・口座番号・口座名義"></textarea></label></div></div>`);
   $('ui-company-card').insertAdjacentHTML('afterend',`<details class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 seal-panel" id="company-seal-panel"><summary class="font-bold text-base cursor-pointer">会社印を登録・調整</summary><p>PNG・JPEGなどの会社印画像を選ぶと、見積書と請求書のプレビュー・PDFに表示します。透明な背景のPNGがおすすめです。</p><div class="app-actions"><button id="seal-select" type="button" class="ui-button">会社印の画像を選択</button><button id="seal-remove" type="button" class="ui-button">画像を削除</button></div><input id="seal-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><p><label><input id="seal-remove-white" type="checkbox" checked> 読み込み時に白い背景を透明にする</label></p><img id="seal-thumb" class="seal-thumb" alt="登録した会社印" hidden><p><label><input id="seal-enabled" type="checkbox"> この書類に会社印を表示する</label></p><div class="seal-controls"><label for="seal-size">幅（mm）<input id="seal-size" type="number" min="10" max="45" step="1"></label><label for="seal-x">左右位置（%）<input id="seal-x" type="number" min="0" max="100" step="0.5"></label><label for="seal-y">上下位置（%）<input id="seal-y" type="number" min="0" max="100" step="0.5"></label></div><p>位置はA4用紙の左上から指定します。プレビューで確認しながら調整してください。画像の選択・削除・調整は次回の新規書類にも使います。書類ごとの状態はPDF・CSVに保存します。</p><p id="seal-status" role="status"></p></details>`);
   const paper=$('estimate-paper'),stamp=document.createElement('img');stamp.id='standard-company-seal';stamp.alt='会社印';stamp.hidden=true;paper.append(stamp);
   function syncControls(){const data=features.collect(),s=data.seal;for(const [id,value]of [['seal-size',s.size],['seal-x',s.x],['seal-y',s.y]])$(id).value=value;$('seal-enabled').checked=s.enabled;$('seal-thumb').hidden=!s.image;if(s.image)$('seal-thumb').src=s.image;else $('seal-thumb').removeAttribute('src');$('invoice-fields').hidden=data.documentType!=='invoice';$('create-invoice').disabled=isReadOnly||fileBusy||data.documentType==='invoice';}
@@ -4505,20 +4505,25 @@ window.PDFFieldText = (() => {
   function persist(){if(!features.persist())$('seal-status').textContent='次回用の設定を記憶できませんでした。PDF保存で会社印を残してください。';}
   function changed(){updatePreview();updateDirtyStatus();syncControls();}
   function documentTitle(type){return type==='invoice'?'御請求書':'御見積書';}
-  $('in-document-type').addEventListener('change',()=>{if(!requireEditing())return;const invoice=$('in-document-type').value==='invoice';$('in-doc-title').value=documentTitle($('in-document-type').value);if(invoice){if($('in-conditions').value===DEFAULT_CONDITIONS||$('in-conditions').value===EstimateOriginalPDF.profile.baseline.conditions)$('in-conditions').value='';}if(currentDocId&&savedEstimates.find(r=>r.id===currentDocId)?.documentType!==$('in-document-type').value){currentDocId=null;forceUnsaved=true;}changed();});
+  $('in-document-type').addEventListener('change',()=>{if(!requireEditing())return;const invoice=$('in-document-type').value==='invoice';$('in-doc-title').value=documentTitle($('in-document-type').value);if(invoice){if($('in-conditions').value===DEFAULT_CONDITIONS||$('in-conditions').value===EstimateOriginalPDF.profile.baseline.conditions)$('in-conditions').value='';}if(currentDocId)forceUnsaved=true;changed();});
   $('in-payment-due').addEventListener('input',changed);$('in-bank-details').addEventListener('input',()=>{persist();changed();});
-  $('create-invoice').onclick=async()=>{
-    if(!requireEditing())return;
-    const raw=collectFormData();if(raw.documentType==='invoice')return;
-    // Keep the estimate in memory before creating a separate invoice; the next full backup includes both.
-    const prepared=await EstimateDownloadWorkflow.prepareBackup(raw,currentDocId,true);
-    savedEstimates=prepared.memoryRecords;EstimateDataRules.markListChanged();
-    // Preserve the source number; document type and record ID distinguish the invoice.
-    const invoiceNo=raw.estNo;
-    const sourceConditions=raw.conditions===DEFAULT_CONDITIONS||raw.conditions===EstimateOriginalPDF.profile.baseline.conditions?'':raw.conditions;
-    putEstimateInForm({...raw,documentType:'invoice',estNo:invoiceNo,issueDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),paymentDue:'',conditions:raw.noteSets.invoice.conditions,remarks:raw.noteSets.invoice.remarks,showConditions:raw.noteSets.invoice.showConditions,showRemarks:raw.noteSets.invoice.showRemarks,bankDetails:raw.bankDetails||features.defaultBank(),layout:{...raw.layout,docTitle:'御請求書'}});
-    currentDocId=null;forceUnsaved=true;updateEditingBadge();renderDatabaseList();changed();switchTab('input');$('in-payment-due').focus();showToast('見積を一覧に残して請求書を作成しました。支払期限・振込先を確認し、全データバックアップで両方を保存してください。','info');
-  };
+  let convertingInvoice=false;
+  async function convertInvoice(updateDate=true){
+    if(convertingInvoice||!requireEditing()||fileBusy||exitConfirmed)return false;
+    const id=currentDocId,source=savedEstimates.find(r=>r.id===id);
+    if(source&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(source)){showToast('この案件を変更できるのは管理者と登録した本人です。','info');return false;}
+    if(window.DocumentLock?.currentLocked()){showToast('発行済みチェックを外してから変更してください。','info');return false;}
+    const raw=collectFormData();if(raw.documentType==='invoice')return false;
+    convertingInvoice=true;
+    try{
+      const notes=raw.noteSets.invoice;
+      putEstimateInForm({...raw,documentType:'invoice',invoiceIssued:false,invoiceIssuedChangedAt:0,estNo:raw.estNo,issueDate:updateDate?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()):raw.issueDate,paymentDue:raw.paymentDue||'',conditions:notes.conditions,remarks:notes.remarks,showConditions:notes.showConditions,showRemarks:notes.showRemarks,bankDetails:raw.bankDetails||features.defaultBank(),layout:{...raw.layout,docTitle:'御請求書'}});
+      currentDocId=id;forceUnsaved=true;updateEditingBadge();changed();updateAccessControls();switchTab('input');await AppRecovery.saveNow();
+      $('in-payment-due').focus();showToast('同じ案件を請求書に切り替えました。支払期限・振込先を確認し、「アプリ内に保存」で更新してください。','info');return true;
+    }finally{convertingInvoice=false;updateAccessControls();}
+  }
+  window.InvoiceConversion={convert:convertInvoice};
+  $('create-invoice').onclick=()=>convertInvoice(true);
   $('seal-select').onclick=()=>{if(requireEditing())$('seal-file').click();};
   $('seal-file').onchange=async event=>{
     const file=event.target.files?.[0];event.target.value='';if(!file||!requireEditing())return;
@@ -4551,8 +4556,8 @@ window.PDFFieldText = (() => {
   }
   const prevPreview=updatePreview;window.updatePreview=()=>{prevPreview();applyDocumentLabels();};
   const prevDirty=updateDirtyStatus;updateDirtyStatus=()=>{prevDirty();applyDocumentLabels();};
-  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';const send=row.querySelector('[data-db-action="send"]');if(send)send.textContent='送付';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.disabled=isReadOnly||fileBusy;b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||!await confirmReplaceForm())return;putEstimateInForm(record);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
-  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.textContent==='請求書作成')b.disabled=isReadOnly||fileBusy;};
+  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';const send=row.querySelector('[data-db-action="send"]');if(send)send.textContent='送付';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(record));b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(record)||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice'||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(latest))return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
+  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:b.dataset.invoiceConvertId}));};
   $('tab-database').querySelector('span:not(#db-count-badge)').textContent='書類一覧';$('view-database').querySelector('h2').textContent='見積書・請求書一覧';$('db-list-tbody').closest('table').querySelector('th').textContent='書類・番号';$('db-search-input').placeholder='番号・顧客名・件名・場所で検索';$('ui-toolbar-hint').textContent='見積書・請求書の作成からPDF保存まで。';
   const header=document.querySelector('header h1');if(header)header.textContent='見積書・請求書 作成管理';
   $('pdf-result-name').nextElementSibling.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷します。個別PDFには表示中の1件と会社印、全データバックアップには見積書・請求書の一覧全体が含まれます。';
@@ -5464,6 +5469,7 @@ SOFTWARE.
  const typeSelect=$('in-document-type');
  typeSelect.addEventListener('change',event=>{
   const source=savedEstimates.find(r=>r.id===currentDocId);
+  if(typeSelect.value==='invoice'&&source?.documentType==='estimate'){event.stopImmediatePropagation();event.preventDefault();typeSelect.value='estimate';void InvoiceConversion.convert(false);return;}
   if(typeSelect.value!=='estimate'||source?.documentType!=='invoice')return;
   event.stopImmediatePropagation();event.preventDefault();typeSelect.value='invoice';
   if(returning||!requireEditing()||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(source)){updateAccessControls();return;}
