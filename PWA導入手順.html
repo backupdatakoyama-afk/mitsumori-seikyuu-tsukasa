@@ -1,10 +1,42 @@
-<!doctype html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>導入手順 1.7.0</title><style>body{font-family:system-ui,sans-serif;background:#f3f6fa;color:#18283e;line-height:1.85;max-width:900px;margin:0 auto;padding:28px}main{background:white;padding:30px;border-radius:16px}h1{font-size:26px}h2{font-size:20px;margin-top:34px;color:#1e4f8d}li{margin:9px 0}textarea{width:100%;box-sizing:border-box;font:12px/1.6 monospace;min-height:330px}pre{white-space:pre-wrap;background:#eef3fa;padding:16px;border-radius:8px;overflow-wrap:anywhere}a{color:#1457a8}.note{background:#fff5dc;border-left:4px solid #d49b20;padding:12px}button{padding:10px 18px;margin:8px 0;border:1px solid #9aacc4;border-radius:8px;background:white;color:#163962;font:inherit}</style><main><pre>見積書・請求書 作成管理 1.7.0 — 導入・使い方
+<!doctype html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>導入手順 1.8.0</title><style>body{font-family:system-ui,sans-serif;background:#f3f6fa;color:#18283e;line-height:1.85;max-width:900px;margin:0 auto;padding:28px}main{background:white;padding:30px;border-radius:16px}h1{font-size:26px}h2{font-size:20px;margin-top:34px;color:#1e4f8d}li{margin:9px 0}textarea{width:100%;box-sizing:border-box;font:12px/1.6 monospace;min-height:330px}pre{white-space:pre-wrap;background:#eef3fa;padding:16px;border-radius:8px;overflow-wrap:anywhere}a{color:#1457a8}.note{background:#fff5dc;border-left:4px solid #d49b20;padding:12px}button{padding:10px 18px;margin:8px 0;border:1px solid #9aacc4;border-radius:8px;background:white;color:#163962;font:inherit}</style><main><pre>見積書・請求書 作成管理 1.8.0 — 管理者用・入力用の導入
+
+【今回の変更：アプリを2種類に分離】
+・入力用は初回のQR登録と管理者の承認後に使用できます。管理者用と入力用のどちらも、入力画面の「作成する書類」から見積書・請求書を選び、作成・保存・PDF出力できます。
+・管理者用：管理者のメールアドレスとパスワードで登録・ログインします。QR発行、利用者の承認・削除、担当者名の選択・追加を行います。アプリを開いただけでは管理者の権限は付きません。
+・入力用：管理者が発行したID・QRを読み取り、名前だけで申請します。メール・パスワードの入力、管理者ログイン、共有の管理画面は表示しません。承認後は同じ端末で継続利用できます。
+・2つのアプリは、同じ端末・同じブラウザーでも保存データ・設定・ログインを別々に保持します。Firebaseで「共有する」をオンにした書類だけを共有します。オフの書類と協力会社の原本は共有しません。
+・変更・削除は管理者と登録者本人だけです。担当者名を変更しても編集権限は移りません。
+
+【PWAの入口】
+管理者用：https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/admin/
+入力用：https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/input/
+それぞれのURLからインストールします。ホーム画面・スタートメニューには「見積・請求 管理者用」「見積・請求 入力用」として区別します。
+旧PWAを使っている場合、従来の入口の「その他の操作」→「アプリを更新」で1.8.0へ更新してから、新しい入口を開いてください。
+従来の入口は、以前の保存データの確認とPDFバックアップにも引き続き使用できます。
+
+【既存データを消さずに移行】
+1. 先に旧版で「全データバックアップ（PDF）」を保存します。
+2. 同じブラウザーのPWAでは、旧登録の役割が一致する場合に書類・設定を該当する新アプリへコピーし、旧版の保存データは残します。
+3. 管理者用は同じ管理者アカウントでログインしてください。共有グループと書類の権限を引き継ぎます。
+4. 入力用は同じブラウザーの旧QR登録を引き継ぎ、元の利用者IDと書類の編集権限を保持します。新しい端末や新規利用者は新しいQRから登録します。削除済み登録の新規再登録とは別の操作です。
+5. 自動で引き継がれない場合は「その他の操作」→「旧版データを引き継ぐ」を使用します。そのアプリに書類がある場合は上書きせず、PDFの追加読込を案内します。媒体の原本は必要に応じて選び直します。
+6. HTML版は管理者用・入力用の2ファイルです。ブラウザーがHTMLごとに保存領域を分ける場合があります。旧ファイル自体をコピーして保管し、使用する方の新HTMLを元と同じファイル名・保存場所に置き換えると、以前の保存領域から引き継げます。別名・別場所・別ブラウザーへの書類移行にはPDFバックアップを使用してください。QRの登録はブラウザーの保存領域に紐づくため、元の登録を引き継ぎたい場合は元と同じ保存領域で更新してください。
+
+【Windowsの2種類】
+・管理者用：EstimateInvoiceManager-Admin-Setup-1.8.0-x64.exe
+・入力用：EstimateInvoiceManager-Input-Setup-1.8.0-x64.exe
+別のアプリ・ショートカットとして同じPCにインストールできます。管理者用は旧Windows版と同じ保存領域を使い、役割が一致した旧データを新しい管理者用の保存キーへコピーします。入力用は別の保存領域です。
+入力用の初回起動で旧Windows版のデータが見つかった場合は、旧版が入力用として使用されていた端末に限り、旧アプリを終了して「旧版を引き継ぐ」を選んでください。QR登録と書類をコピーし、旧版は残します。新しい利用者は「新しく始める」を選び、管理者のQRで登録します。既存の入力用データは上書きしません。
+Windows実機でのインストール・初回引継ぎダイアログは未検証です。インストーラーは未署名です。
+
+【共通機能と従来からの仕様】
+見積書・請求書 作成管理 1.8.0 — 導入・使い方
 2026年12月22日
 
-今回のファイルはPWA版とWindows 64ビット版です。
+PWAセットには管理者用・入力用を同梱しています。Windows版も2種類の64ビット版です。
 Firebase「mitsumori-tsukasa」の接続先を設定済みです。管理者はメール／パスワード認証、QR参加者は匿名認証を使用します。メール／パスワード・匿名認証の有効化とQR用共有ルールの公開は完了しています。管理者は初回登録で共有を開始し、参加者にはQR（ID）を発行します。参加者は名前だけで申請します。初回承認後は、管理者が登録を削除するまで継続します。
 
-【1.7.0の変更・利用者登録の完全削除】
+【利用者登録の完全削除】
 ・管理者の「データ共有」→「削除済みの登録」→「完全削除」で、停止済みの利用者登録とその利用者が使用したQRを完全削除できます。確認画面で確定後は登録を戻せません。
 ・既存の書類と担当者名は残し、管理者が管理します。再参加には新しいQRを発行し、新規登録・承認します。同じ名前でも以前の登録者IDや書類の編集権限は引き継ぎません。
 ・「完全削除」はアプリのチーム登録情報を消去します。Firebase Authenticationの匿名アカウント自体の管理とは別です。
@@ -15,7 +47,7 @@ Firebase「mitsumori-tsukasa」の接続先を設定済みです。管理者は�
 ・書類一覧の「共有する」にチェックを入れ、確認すると共有を開始します。チェックを外して確認すると、登録者の端末に内容を残し、ほかの人の共有一覧から外します。操作できるのは管理者と登録者本人です。
 ・共有オフではFirebase上の書類本文を消去します。登録者の端末には書類・承認・請求書発行状態を保持し、再びオンにすると同じ書類を共有できます。管理者が変更した担当者名も保持します。
 ・通信できない場合は共有オフを端末内で予約し、再接続後に反映します。他の人がオフラインの場合、その端末の一覧から外れるのは再接続時です。共有オフの反映待ちには再切替できません。
-・新しい担当者の保護と共有切替のため、管理者・入力者の全端末を1.7.0以降へ更新してください。旧版は新しい登録処理に対応していません。書き出し済みPDF・媒体の原本は残ります。
+・新しい担当者の保護と共有切替のため、管理者・入力者の全端末を1.8.0以降へ更新してください。旧版は新しい登録処理に対応していません。書き出し済みPDF・媒体の原本は残ります。
 
 【継続するQR機能】
 ・HTML・Windows・PWAで発行するQRをHTTPSの参加リンクへ変更しました。スマートフォンの標準カメラからも参加画面を開けます。以前の tsukasa-share: 形式のQRは標準カメラでは使えないため、この版で発行し直してください。従来QRのアプリ内読取は継続できます。
@@ -51,7 +83,7 @@ Firebase「mitsumori-tsukasa」の接続先を設定済みです。管理者は�
 協力会社の原本・登録情報はFirebaseへ送信しません。PDFは印刷→PDF保存や編集で復元データが失われる場合があるため、アプリで書き出したものをそのまま保管してください。
 
 【PWAを公開・インストール】
-1. EstimateInvoiceManager-PWA-1.7.0.zip を「すべて展開」します。
+1. EstimateInvoiceManager-PWA-1.8.0.zip を「すべて展開」します。
 2. 展開したファイルすべて（index.html / manifest.webmanifest / sw.js / pwa.js / supplier-pdf-assets.js / pdf-worker-assets.js / iconsフォルダー等）を、GitHub Pages等の同じ公開先へ配置します。ZIPそのものをアップロードする操作ではありません。
 3. GitHub Pagesの場合は、リポジトリのSettings→Pages→Deploy from a branchでmainと/(root)を選んでSaveします。既存の設定がある場合はその公開元へ配置します。
 4. 公開された https://〜 のURLをChrome・Edge・Safariで開きます。初回は通信が必要です。
@@ -66,7 +98,7 @@ Firebase「mitsumori-tsukasa」の接続先を設定済みです。管理者は�
 対象：Windows 10 / 11 の64ビット（x64）。通常の利用にNode.jsは不要です。
 1. 現在のアプリから「全データバックアップ（PDF）」を保存します。
 2. 起動中の旧Windowsアプリを終了します。
-3. EstimateInvoiceManager-Setup-1.7.0-x64.exe をダブルクリックします。
+3. EstimateInvoiceManager-Admin-Setup-1.8.0-x64.exe をダブルクリックします。
 4. 画面に従ってインストールします。更新時は通常、従来と同じインストール先にします。
 5. デスクトップの「見積書・請求書」から起動します。
 同じWindowsユーザーの旧版と同じ保存領域（%APPDATA%/EstimateInvoiceManager）を使用します。
@@ -81,7 +113,7 @@ Firebase「mitsumori-tsukasa」の接続先を設定済みです。管理者は�
 Firebaseを設定しただけで既存書類を一括送信することはありません。
 
 【Firebaseの初回設定（管理者）】
-認証設定は2026年12月21日に設定済みです。1.7.0の利用者登録の完全削除に対応する同梱ルールを公開します。接続設定もアプリに内包しています。以下は別環境や設定を確認する際の手順です。設定済みの場合、再公開は不要です。
+認証設定は2026年12月21日に設定済みです。1.8.0の利用者登録の完全削除に対応する同梱ルールを公開します。接続設定もアプリに内包しています。以下は別環境や設定を確認する際の手順です。設定済みの場合、再公開は不要です。
 1. プロジェクト「mitsumori-tsukasa」を選びます。
 2. Authentication → ログイン方法で「メール／パスワード」と「匿名」を有効にします。
 3. 匿名の「自動クリーンアップ」はオフにします。オンにすると30日以上経過した匿名アカウントが削除されるため、継続登録に使用しません。
@@ -116,4 +148,4 @@ https://firebase.google.com/docs/database/security?hl=ja
 https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
 https://docs.github.com/ja/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 https://support.apple.com/ja-jp/guide/iphone/iphea86e5236/ios
-</pre><a href="Firebase初回設定_1.7.0.html">Firebase初回設定を開く</a></main></html>
+</pre><a href="Firebase初回設定_1.8.0.html">Firebase初回設定を開く</a></main></html>
