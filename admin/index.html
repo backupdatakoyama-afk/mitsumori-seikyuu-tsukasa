@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.8.1">
+<meta name="application-version" content="1.8.2">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -4511,7 +4511,7 @@ window.PDFFieldText = (() => {
   async function convertInvoice(updateDate=true){
     if(convertingInvoice||!requireEditing()||fileBusy||exitConfirmed)return false;
     const id=currentDocId,source=savedEstimates.find(r=>r.id===id);
-    if(source&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(source)){showToast('この案件を変更できるのは管理者と登録した本人です。','info');return false;}
+    if(source&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(source)){if(!SharedWorkspace.canIssueRecord(source))return false;convertingInvoice=true;try{const ok=await SharedWorkspace.invoiceAction(id);if(ok){switchTab('input');updatePreview();}return ok;}finally{convertingInvoice=false;updateAccessControls();}}
     if(window.DocumentLock?.currentLocked()){showToast('発行済みチェックを外してから変更してください。','info');return false;}
     const raw=collectFormData();if(raw.documentType==='invoice')return false;
     convertingInvoice=true;
@@ -4556,8 +4556,8 @@ window.PDFFieldText = (() => {
   }
   const prevPreview=updatePreview;window.updatePreview=()=>{prevPreview();applyDocumentLabels();};
   const prevDirty=updateDirtyStatus;updateDirtyStatus=()=>{prevDirty();applyDocumentLabels();};
-  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';const send=row.querySelector('[data-db-action="send"]');if(send)send.textContent='送付';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(record));b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(record)||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice'||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(latest))return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
-  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:b.dataset.invoiceConvertId}));};
+  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';const send=row.querySelector('[data-db-action="send"]');if(send)send.textContent='送付';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canIssueRecord&&!SharedWorkspace.canIssueRecord(record));b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||window.SharedWorkspace?.canIssueRecord&&!SharedWorkspace.canIssueRecord(record)||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice'||window.SharedWorkspace?.canIssueRecord&&!SharedWorkspace.canIssueRecord(latest))return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
+  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy||Boolean(window.SharedWorkspace?.canIssueRecord&&!SharedWorkspace.canIssueRecord({id:b.dataset.invoiceConvertId}));};
   $('tab-database').querySelector('span:not(#db-count-badge)').textContent='書類一覧';$('view-database').querySelector('h2').textContent='見積書・請求書一覧';$('db-list-tbody').closest('table').querySelector('th').textContent='書類・番号';$('db-search-input').placeholder='番号・顧客名・件名・場所で検索';$('ui-toolbar-hint').textContent='見積書・請求書の作成からPDF保存まで。';
   const header=document.querySelector('header h1');if(header)header.textContent='見積書・請求書 作成管理';
   $('pdf-result-name').nextElementSibling.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷します。個別PDFには表示中の1件と会社印、全データバックアップには見積書・請求書の一覧全体が含まれます。';
@@ -5442,6 +5442,7 @@ SOFTWARE.
 <script id="invoice-issued-status">(() => {
  const $=id=>document.getElementById(id),busy=new Set();let state={documentApproved:false,documentApprovedChangedAt:0,invoiceIssued:false,invoiceIssuedChangedAt:0};
  const flags=raw=>({documentApproved:raw?.documentApproved===true,documentApprovedChangedAt:Math.max(0,Number(raw?.documentApprovedChangedAt)||0),invoiceIssued:raw?.documentType==='invoice'&&raw.invoiceIssued===true,invoiceIssuedChangedAt:raw?.documentType==='invoice'?Math.max(0,Number(raw?.invoiceIssuedChangedAt)||0):0});
+ const canChange=(row,kind)=>!window.SharedWorkspace||(kind==='invoiceIssued'?SharedWorkspace.canIssueRecord?.(row):SharedWorkspace.canEditRecord(row));
  const originalNormalize=DocumentFeatures.normalize;DocumentFeatures.normalize=raw=>({...originalNormalize(raw),...flags(raw)});
  const originalCollect=DocumentFeatures.collect;DocumentFeatures.collect=()=>{const raw=originalCollect();return {...raw,...flags({...state,documentType:raw.documentType})}};
  const originalSet=DocumentFeatures.set;DocumentFeatures.set=raw=>{state=flags(raw);originalSet(raw);};
@@ -5451,15 +5452,16 @@ SOFTWARE.
  window.DocumentLock={locked,currentLocked};
  function current(record){if(currentDocId!==record.id)return;state=flags(record);try{const base=JSON.parse(formBaseline);Object.assign(base,flags(record));const ordered={};for(const key of Object.keys(collectFormData()))if(key in base)ordered[key]=base[key];formBaseline=JSON.stringify(ordered);}catch{}}
  async function change(id,kind,value){
-  let row=savedEstimates.find(r=>r.id===id);if(!row||busy.has(id)||!requireEditing()||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(row))return false;
+  let row=savedEstimates.find(r=>r.id===id);if(!row||busy.has(id)||!requireEditing()||!canChange(row,kind))return false;
   if(kind==='invoiceIssued'&&row.documentType!=='invoice')return false;
   if(kind==='documentApproved'&&locked(row)){showToast('発行チェックを外してから変更してください。','info');return false;}
-  if(kind==='invoiceIssued'&&value&&!row.invoiceIssued&&currentDocId===id&&hasUnsavedChanges()){
+  if(kind==='invoiceIssued'&&value&&!row.invoiceIssued&&currentDocId===id&&(!window.SharedWorkspace||SharedWorkspace.canEditRecord(row))&&hasUnsavedChanges()){
    if(await askDecision('編集内容を保存して発行済みにする','入力中の変更を保存してから、請求書を発行済みにしますか？',[['save','保存して発行済みにする'],['cancel','戻る']])!=='save')return false;
    if(!await saveCurrentEstimate())return false;row=savedEstimates.find(r=>r.id===id);
   }
   if(kind==='invoiceIssued'&&row.invoiceIssued&&!value){if(await askDecision('請求書の発行済みチェックを外す','発行済みチェックを外すと、この請求書を変更できるようになります。チェックを外しますか？',[['cancel','戻る'],['clear','チェックを外す']])!=='clear'){renderDatabaseList();return false;}}
-  row=savedEstimates.find(r=>r.id===id);if(!row||window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(row))return false;
+  row=savedEstimates.find(r=>r.id===id);if(!row||!canChange(row,kind))return false;
+  if(kind==='invoiceIssued'&&window.SharedWorkspace&&!SharedWorkspace.canEditRecord(row)){busy.add(id);try{return await SharedWorkspace.invoiceAction(id,!!value);}finally{busy.delete(id);renderDatabaseList();updateAccessControls();}}
   const next={...row,[kind]:!!value,[kind+'ChangedAt']:Math.max(Date.now(),(Number(row[kind+'ChangedAt'])||0)+1),updatedAt:Date.now()};busy.add(id);savedEstimates=savedEstimates.map(r=>r.id===id?next:r);current(next);EstimateDataRules.markListChanged();renderDatabaseList();updateDirtyStatus();updateAccessControls();
   try{if(!await AppRecovery.saveNow()){savedEstimates=savedEstimates.map(r=>r.id===id?row:r);current(row);showToast('状態を保存できなかったため元に戻しました。','error');return false;}window.SharedWorkspace?.recordChanged?.(id);return true;}finally{busy.delete(id);renderDatabaseList();updateAccessControls();}
  }
@@ -5491,7 +5493,7 @@ SOFTWARE.
    const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;
    const cell=document.createElement('td');cell.dataset.invoiceStatusCell='true';cell.dataset.label='承認・請求書発行';cell.className='invoice-issued-cell';
    for(const [kind,label]of [['documentApproved','承認済み'],...(record.documentType==='invoice'?[['invoiceIssued','請求書発行済み']]:[])]){
-    const holder=document.createElement('label');holder.className='invoice-issued-label';const input=document.createElement('input');input.type='checkbox';input.checked=!!record[kind];input.dataset[kind==='invoiceIssued'?'invoiceStatusId':'approvalStatusId']=id;input.disabled=isReadOnly||fileBusy||busy.has(id)||kind==='documentApproved'&&locked(record)||Boolean(window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(record));input.setAttribute('aria-label',(record.estNo||record.subject||'番号未入力')+' '+label);input.onclick=e=>e.stopPropagation();input.onchange=async()=>{const value=input.checked;input.checked=!!savedEstimates.find(r=>r.id===id)?.[kind];await change(id,kind,value);};holder.append(input,document.createTextNode(label));cell.append(holder);
+    const holder=document.createElement('label');holder.className='invoice-issued-label';const input=document.createElement('input');input.type='checkbox';input.checked=!!record[kind];input.dataset[kind==='invoiceIssued'?'invoiceStatusId':'approvalStatusId']=id;input.disabled=isReadOnly||fileBusy||busy.has(id)||kind==='documentApproved'&&locked(record)||!canChange(record,kind);input.setAttribute('aria-label',(record.estNo||record.subject||'番号未入力')+' '+label);input.onclick=e=>e.stopPropagation();input.onchange=async()=>{const value=input.checked;input.checked=!!savedEstimates.find(r=>r.id===id)?.[kind];await change(id,kind,value);};holder.append(input,document.createTextNode(label));cell.append(holder);
    }
    if(locked(record)){const badge=document.createElement('small');badge.textContent='発行済み・変更ロック中';badge.className='invoice-lock-badge';cell.append(badge);const del=row.querySelector('[data-db-action="delete"]');if(del){del.disabled=true;del.title='発行済みチェックを外すと削除できます。';}}
    row.insertBefore(cell,row.lastElementChild);
@@ -5499,10 +5501,12 @@ SOFTWARE.
  }
  const oldList=renderDatabaseList;window.renderDatabaseList=()=>{oldList();decorate();};
  const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const lock=currentLocked();if(lock){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button,[data-settings-open]').forEach(el=>el.disabled=true);if(!isReadOnly&&!fileBusy)document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);}typeSelect.disabled=isReadOnly||fileBusy||returning||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));for(const el of document.querySelectorAll('.file-toolbar button'))if(el.textContent.trim()==='アプリ内に保存')el.disabled=isReadOnly||fileBusy||lock;
+  const peer=currentDocId&&window.SharedWorkspace&&!SharedWorkspace.canEditRecord({id:currentDocId});
+  if(peer){typeSelect.disabled=true;const row=savedEstimates.find(r=>r.id===currentDocId);$('create-invoice').disabled=isReadOnly||fileBusy||locked(row)||row?.documentType==='invoice'||!SharedWorkspace.canIssueRecord(row);if(!isReadOnly&&!fileBusy)document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);}
   for(const button of document.querySelectorAll('[data-db-action="delete"]')){const row=savedEstimates.find(r=>r.id===button.dataset.docId);button.disabled=isReadOnly||fileBusy||locked(row)||Boolean(row&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(row));}
-  for(const input of document.querySelectorAll('[data-invoice-status-id],[data-approval-status-id]')){const id=input.dataset.invoiceStatusId||input.dataset.approvalStatusId,r=savedEstimates.find(r=>r.id===id);input.disabled=isReadOnly||fileBusy||busy.has(id)||Boolean(input.dataset.approvalStatusId&&locked(r))||Boolean(r&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(r));}
+  for(const input of document.querySelectorAll('[data-invoice-status-id],[data-approval-status-id]')){const id=input.dataset.invoiceStatusId||input.dataset.approvalStatusId,r=savedEstimates.find(r=>r.id===id);input.disabled=isReadOnly||fileBusy||busy.has(id)||Boolean(input.dataset.approvalStatusId&&locked(r))||Boolean(r&&!canChange(r,input.dataset.invoiceStatusId?'invoiceIssued':'documentApproved'));}
  };
- const oldLoad=loadEstimateFromDB;window.loadEstimateFromDB=async(id,duplicate=false)=>{const source=savedEstimates.find(r=>r.id===id);await oldLoad(id,duplicate);if(duplicate&&source&&currentDocId===null&&$('in-est-no').value===String(source.estNo)+'-copy'){state=flags(null);updateDirtyStatus();void AppRecovery.saveNow();}updateAccessControls();};
+ let duplicatePrompt=false;const oldLoad=loadEstimateFromDB;window.loadEstimateFromDB=async(id,duplicate=false)=>{const source=savedEstimates.find(r=>r.id===id);if(duplicate){if(duplicatePrompt||!source||!requireEditing())return;duplicatePrompt=true;try{if(await askDecision('書類を複製する','「'+(source.estNo||'番号未入力')+' '+(source.subject||'')+'」を複製しますか？元の書類は残し、複製した書類は未承認・未発行になります。「アプリ内に保存」で新しい案件として登録します。',[['cancel','戻る'],['duplicate','複製する']])!=='duplicate')return;if(!savedEstimates.some(r=>r.id===id))return;await oldLoad(id,true);}finally{duplicatePrompt=false;}}else await oldLoad(id,false);if(duplicate&&source&&currentDocId===null&&$('in-est-no').value===String(source.estNo)+'-copy'){state=flags(null);updateDirtyStatus();void AppRecovery.saveNow();}updateAccessControls();};
  window.InvoiceStatus={setIssued:(id,v)=>change(id,'invoiceIssued',v),normalize:flags,applyToCurrent:current};window.DocumentStatus={setApproved:(id,v)=>change(id,'documentApproved',v),flags};
  const filters=document.createElement('div');filters.className='document-status-filters';filters.innerHTML='<label>承認状況<select id="db-approval-filter"><option value="all">すべて</option><option value="yes">承認済み</option><option value="no">未承認</option></select></label><label>請求書発行<select id="db-issued-filter"><option value="all">すべて</option><option value="yes">発行済み</option><option value="no">未発行</option></select></label>';$('estimates-list-table').parentElement.before(filters);filters.querySelectorAll('select').forEach(el=>el.onchange=()=>renderDatabaseList());
  const style=document.createElement('style');style.textContent='.invoice-issued-cell{padding:12px 10px;vertical-align:middle;white-space:nowrap}.invoice-issued-label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;margin:4px 0}.invoice-issued-label input{width:20px;height:20px;accent-color:#16804a}.invoice-lock-badge{display:block;font-size:11px;color:#48734f}.document-status-filters{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.document-status-filters label{font-size:12px;font-weight:600;display:grid;gap:4px;min-width:140px}.document-status-filters select{font:inherit;padding:9px;border:1px solid #cad8cd;border-radius:8px;background:white}#db-list-tbody>tr:nth-child(odd){background:#fff}#db-list-tbody>tr:nth-child(even){background:#eff9f0}#db-list-tbody>tr:hover{background:#e0f3e3}';document.head.append(style);
@@ -6448,6 +6452,27 @@ firebase/app/dist/esm/index.esm.js:
  const isAdmin=()=>EDITION!=='input'&&member?.status==='active'&&member.role==='admin';
  const active=()=>!!user&&member?.status==='active'&&(EDITION==='auto'||member.role===(EDITION==='admin'?'admin':'member'));
  function canEditRecord(record){const m=state.maps[record?.id];if(!m)return true;if(!user||config?.teamId!==m.teamId)return false;const role=member||(!connected&&state.lastUid===user.uid?state.lastMember:null);return role?.status==='active'&&(EDITION!=='input'&&role.role==='admin'||m.ownerUid===user.uid);}
+ // Issuing a shared invoice is separate from editing its immutable business data.
+ function canIssueRecord(record){const m=state.maps[record?.id];return canEditRecord(record)||!!m&&m.teamId===config?.teamId&&!m.sharingOff&&active();}
+ async function invoiceAction(id,issued=null){
+  const m=state.maps[id];if(!m||!canIssueRecord({id})||!requireEditing())return false;
+  if(!connected||!fresh){showToast('共有案件の請求書発行は、インターネット接続後に操作してください。','info');return false;}
+  if(flying.has(id)||state.pending[id]||state.conflicts[id]){showToast('共有の保存・競合確認が完了してから操作してください。','info');return false;}
+  flying.set(id,{invoiceAction:true});
+  try{
+   const reference=r('records/'+m.remoteId),expected=m.revision;
+   // Populate the transaction cache before running an update with local events off.
+   const before=(await F.get(reference)).val();if(!before||before.deleted||before.sharingOff){if(before)applyRemote(m.remoteId,before);return false;}
+   const result=await F.runTransaction(reference,current=>{
+    if(!current||current.revision!==expected||current.deleted||current.sharingOff)return;
+    if(issued===null&&current.invoiceIssued)return;
+    return {...current,invoiceView:true,invoiceConvertedAt:current.invoiceView?current.invoiceConvertedAt:F.serverTimestamp(),invoiceIssued:issued===null?false:!!issued,invoiceIssuedChangedAt:issued===null?(current.invoiceIssuedChangedAt??F.serverTimestamp()):current.invoiceIssued===!!issued?(current.invoiceIssuedChangedAt||0):F.serverTimestamp(),documentApproved:current.documentApproved===true,documentApprovedChangedAt:current.documentApprovedChangedAt||0,revision:current.revision+1,updatedAt:F.serverTimestamp(),updatedByUid:user.uid,updatedByName:member.name};
+   },{applyLocally:false});
+   if(!result.committed){const latest=(await F.get(reference)).val();if(latest)applyRemote(m.remoteId,latest);showToast('共有側の更新を読み込みました。内容を確認して、もう一度操作してください。','info');return false;}
+   applyRemote(m.remoteId,result.snapshot.val());await persist();showToast(issued===null?'同じ案件を請求書へ更新し、共有に保存しました。':issued?'請求書を発行済みにしました。':'発行済みチェックを外しました。','success');return true;
+  }catch(error){showToast('請求書の発行状態を共有できません：'+explain(error),'error');return false;}
+  finally{flying.delete(id);updateAccessControls();}
+ }
  function serialize(record){const normalized=EstimateDownloadWorkflow.normalized(record);delete normalized.id;delete normalized.createdAt;delete normalized.updatedAt;const text=JSON.stringify(normalized);if(new TextEncoder().encode(text).length>3800000)throw Error('この書類は共有できる容量を超えています。会社印などを小さくしてください。');return text;}
  function persist(){return AppRecovery.ready()?AppRecovery.saveNow():Promise.resolve(false);}
  function exportState(){return clone(state);}
@@ -6466,7 +6491,7 @@ firebase/app/dist/esm/index.esm.js:
  const flagKeys=['invoiceIssued','invoiceIssuedChangedAt','documentApproved','documentApprovedChangedAt'];
  const statusFlags=row=>Object.fromEntries(flagKeys.map(key=>[key,key.endsWith('ChangedAt')?Math.max(0,Number(row?.[key])||0):row?.[key]===true]));
  const samePayload=(a,b)=>a.deleted===b.deleted&&a.dataJSON===b.dataJSON&&flagKeys.every(key=>a[key]===undefined||a[key]===(b[key]??(key.endsWith('ChangedAt')?0:false)));
- function decodeEnvelope(envelope,id){if(!envelope||envelope.schemaVersion!==1||typeof envelope.dataJSON!=='string')throw Error('共有書類の形式を読み取れません。');const raw=JSON.parse(envelope.dataJSON);raw.preparedBy=envelope.preparedBy??(envelope.ownerUid===user?.uid&&!isAdmin()?(member?.name||raw.preparedBy):raw.preparedBy);raw.preparedByUid=envelope.preparedByUid||(envelope.ownerUid===user?.uid?'':envelope.ownerUid);for(const key of flagKeys)if(envelope[key]!==undefined)raw[key]=envelope[key];return EstimateDownloadWorkflow.normalized({...raw,id,createdAt:envelope.createdAt,updatedAt:envelope.updatedAt});}
+ function decodeEnvelope(envelope,id){if(!envelope||envelope.schemaVersion!==1||typeof envelope.dataJSON!=='string')throw Error('共有書類の形式を読み取れません。');const raw=JSON.parse(envelope.dataJSON);if(envelope.invoiceView===true&&raw.documentType!=='invoice'){const notes=raw.noteSets?.invoice||{};Object.assign(raw,notes,{documentType:'invoice',issueDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(envelope.invoiceConvertedAt)),layout:{...raw.layout,docTitle:'御請求書'}});}raw.preparedBy=envelope.preparedBy??(envelope.ownerUid===user?.uid&&!isAdmin()?(member?.name||raw.preparedBy):raw.preparedBy);raw.preparedByUid=envelope.preparedByUid||(envelope.ownerUid===user?.uid?'':envelope.ownerUid);for(const key of flagKeys)if(envelope[key]!==undefined)raw[key]=envelope[key];return EstimateDownloadWorkflow.normalized({...raw,id,createdAt:envelope.createdAt,updatedAt:envelope.updatedAt});}
  function applyRemote(remoteId,envelope,force=false){
   if(!validID(remoteId)||!envelope||!Number.isFinite(envelope.revision))return;
   let id=localID(remoteId),mapping=id&&state.maps[id];if(envelope.sharingOff===true){if(id&&state.pending[id]?.resume&&envelope.revision<=state.pending[id].expectedRevision)return;if(id)finishUnshare(id,envelope);return;}if(id&&state.pending[id]?.unshare&&!envelope.deleted){mapping.revision=envelope.revision;state.pending[id].expectedRevision=envelope.revision;return;}
@@ -6475,14 +6500,14 @@ firebase/app/dist/esm/index.esm.js:
   const ownAck=envelope.updatedByUid===user?.uid&&[queued,inflight].some(p=>p&&(samePayload(p,envelope)||p.unlockRevision===envelope.revision&&p.unlockJSON===envelope.dataJSON&&flagKeys.every(key=>p.unlockFlags?.[key]===envelope[key])));
   if(ownAck){mapping.revision=envelope.revision;mapping.ownerUid=envelope.ownerUid;void persist();return;}
   if(envelope.revision<=mapping.revision)return;
-  if(!force&&(queued||record&&currentDocId===id&&hasUnsavedChanges())){
+  if(!force&&(queued||record&&currentDocId===id&&canEditRecord({id})&&hasUnsavedChanges())){
    state.conflicts[id]={remote:envelope};mapping.status='conflict';status('共有側にも変更があります。競合の欄で内容を選んでください。');void persist();decorate();return;
   }
   mapping.revision=envelope.revision;mapping.ownerUid=envelope.ownerUid;mapping.status='shared';delete state.conflicts[id];
   if(envelope.deleted){window.DocumentLifecycle?.clearRemote?.(id);savedEstimates=savedEstimates.filter(row=>row.id!==id);delete state.maps[id];if(currentDocId===id){currentDocId=null;forceUnsaved=true;}refresh();return;}
   try{
    const row=decodeEnvelope(envelope,id);savedEstimates=record?savedEstimates.map(item=>item.id===id?row:item):[...savedEstimates,row];
-   if(currentDocId===id){putEstimateInForm(row);currentDocId=id;setFormBaseline();updateEditingBadge();updatePreview();}
+   if(currentDocId===id){putEstimateInForm(row);currentDocId=id;updateEditingBadge();updatePreview();setFormBaseline();}
    EstimateDataRules.markListChanged();refresh();
   }catch(e){status('共有書類を反映できません：'+e.message);}
  }
@@ -6578,8 +6603,8 @@ firebase/app/dist/esm/index.esm.js:
  const oldSave=saveCurrentEstimate;saveCurrentEstimate=async()=>{if(EDITION==='input'&&!active()){status('管理者のQRで登録し、承認を受けてから作成してください。');return false;}const id=currentDocId;if(id&&state.maps[id]&&!canEditRecord({id})){showToast('この共有書類を修正できるのは管理者と登録した本人です。','info');return false;}const ok=await oldSave();if(ok)recordChanged(currentDocId);return ok;};window.saveToDatabase=()=>saveCurrentEstimate();
  const oldDelete=confirmDeleteEstimate;window.confirmDeleteEstimate=async id=>{if(state.maps[id]&&!canEditRecord({id})){showToast('この共有書類を削除できるのは管理者と登録した本人です。','info');return;}const before=savedEstimates.some(row=>row.id===id);await oldDelete(id);if(before&&!savedEstimates.some(row=>row.id===id)&&state.maps[id])await enqueue(id,true);};
  const oldList=renderDatabaseList;window.renderDatabaseList=()=>{oldList();decorate();};
- const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const blocked=currentDocId&&state.maps[currentDocId]&&!canEditRecord({id:currentDocId});if(blocked){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);document.querySelectorAll('[data-settings-open]').forEach(el=>el.disabled=true);}decorate();};
- window.SharedWorkspace={isSharedRecord:id=>!!state.maps[id]&&!state.maps[id].sharingOff,exportState,restoreState,recordDeleted:id=>{if(state.maps[id]?.sharingOff){delete state.maps[id];return persist();}return enqueue(id,true)},recordChanged,canEditRecord,share,unshare,setSharing:(id,on)=>on?share(id):unshare(id),resolveConflict,flush,validateConfig};
+ const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const blocked=currentDocId&&state.maps[currentDocId]&&!canEditRecord({id:currentDocId});if(blocked){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);document.querySelectorAll('[data-settings-open]').forEach(el=>el.disabled=true);for(const button of document.querySelectorAll('.file-toolbar button'))if(button.textContent.trim()==='アプリ内に保存')button.disabled=true;if(!isReadOnly&&!fileBusy){document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);const row=savedEstimates.find(r=>r.id===currentDocId);$('create-invoice').disabled=!row||row.documentType==='invoice'||!canIssueRecord(row)||DocumentLock.locked(row);}}decorate();};
+ window.SharedWorkspace={isSharedRecord:id=>!!state.maps[id]&&!state.maps[id].sharingOff,exportState,restoreState,recordDeleted:id=>{if(state.maps[id]?.sharingOff){delete state.maps[id];return persist();}return enqueue(id,true)},recordChanged,canEditRecord,canIssueRecord,invoiceAction,share,unshare,setSharing:(id,on)=>on?share(id):unshare(id),resolveConflict,flush,validateConfig};
  // Invitation UI is appended inside the shared workspace closure.
  let mode=EDITION==='admin'?'admin':'choose',pendingInvite=null,qrPayload=null,qrInfo=null,cameraStream=null,cameraFrame=0,lastFrame=0,joining=false,issuing=false,cameraGeneration=0;
  const PREFIX='tsukasa-share:1:',DEFAULT_PUBLIC_APP_URL='https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/input/';
