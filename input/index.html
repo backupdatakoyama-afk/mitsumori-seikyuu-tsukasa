@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.8.6">
+<meta name="application-version" content="1.8.7">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -4306,7 +4306,8 @@ window.PDFFieldText = (() => {
     document.querySelectorAll('[data-flow]').forEach(b=>{if(b.dataset.flow===tab)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');b.disabled=b.dataset.flow==='input'&&isReadOnly||fileBusy;});
     document.querySelector('.ui-flow')?.toggleAttribute('hidden',!['input','preview'].includes(tab));
     $('ui-import-button').disabled=fileBusy;
-    $('ui-tools').querySelectorAll('button').forEach(el=>el.disabled=fileBusy||(el.hasAttribute('data-settings-open')&&(isReadOnly||Boolean(window.DocumentLock?.currentLocked())||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId})))));
+    $('ui-tools').querySelectorAll('button').forEach(el=>el.disabled=fileBusy||(el.hasAttribute('data-settings-open')&&(window.AppLocalSettings?!AppLocalSettings.canEdit():isReadOnly)));
+    window.AppLocalSettings?.refresh();
     document.body.dataset.uiTab=tab;
   }
   const originalSwitch=switchTab;
@@ -4513,20 +4514,21 @@ window.PDFFieldText = (() => {
   }
   window.InvoiceConversion={convert:convertInvoice};
   $('create-invoice').onclick=()=>convertInvoice(true);
-  $('seal-select').onclick=()=>{if(requireEditing())$('seal-file').click();};
+  const mayChangeSeal=()=>window.AppLocalSettings?AppLocalSettings.canEdit():requireEditing();
+  $('seal-select').onclick=()=>{if(mayChangeSeal())$('seal-file').click();};
   $('seal-file').onchange=async event=>{
-    const file=event.target.files?.[0];event.target.value='';if(!file||!requireEditing())return;
+    const file=event.target.files?.[0];event.target.value='';if(!file||!mayChangeSeal())return;
     try{
       if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('PNG・JPEG・WebP画像を選択してください。');if(file.size>10*1024*1024)throw Error('会社印は10 MB以下の画像を選択してください。');
       const url=URL.createObjectURL(file);let img;
       try{img=new Image();img.src=url;await img.decode();}finally{URL.revokeObjectURL(url);}
       const scale=Math.min(1,480/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);
       if($('seal-remove-white').checked){const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);for(let i=0;i<pixels.data.length;i+=4){const min=Math.min(pixels.data[i],pixels.data[i+1],pixels.data[i+2]);if(min>=235)pixels.data[i+3]=Math.round(pixels.data[i+3]*(255-min)/20);}ctx.putImageData(pixels,0,0);}
-      if(!requireEditing())return;features.setStamp({...features.getStamp(),image:canvas.toDataURL('image/png'),enabled:true});persist();changed();$('seal-status').textContent='会社印を登録しました。プレビューで位置と大きさを確認してください。';
+      if(!mayChangeSeal())return;features.setStamp({...features.getStamp(),image:canvas.toDataURL('image/png'),enabled:true});persist();changed();$('seal-status').textContent='会社印を登録しました。プレビューで位置と大きさを確認してください。';
     }catch(error){$('seal-status').textContent=error.message;showToast(error.message,'error');}
   };
-  $('seal-remove').onclick=()=>{if(!requireEditing())return;features.setStamp({...features.getStamp(),image:'',enabled:false});persist();changed();$('seal-status').textContent='会社印の画像を削除しました。';};
-  for(const id of ['seal-enabled','seal-size','seal-x','seal-y'])$(id).addEventListener('change',()=>{if(!requireEditing())return;features.setStamp({...features.getStamp(),enabled:$('seal-enabled').checked,size:$('seal-size').value,x:$('seal-x').value,y:$('seal-y').value});persist();changed();});
+  $('seal-remove').onclick=()=>{if(!mayChangeSeal())return;features.setStamp({...features.getStamp(),image:'',enabled:false});persist();changed();$('seal-status').textContent='会社印の画像を削除しました。';};
+  for(const id of ['seal-enabled','seal-size','seal-x','seal-y'])$(id).addEventListener('change',()=>{if(!mayChangeSeal())return;features.setStamp({...features.getStamp(),enabled:$('seal-enabled').checked,size:$('seal-size').value,x:$('seal-x').value,y:$('seal-y').value});persist();changed();});
   function applyDocumentLabels(){
     const data=features.collect(),invoice=data.documentType==='invoice',name=invoice?'請求書':'見積書';
     $('invoice-fields').hidden=!invoice;
@@ -5503,7 +5505,7 @@ SOFTWARE.
   }
  }
  const oldList=renderDatabaseList;window.renderDatabaseList=()=>{oldList();decorate();};
- const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const lock=currentLocked();if(lock){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button,[data-settings-open]').forEach(el=>el.disabled=true);if(!isReadOnly&&!fileBusy)document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);}typeSelect.disabled=isReadOnly||fileBusy||returning||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));for(const el of document.querySelectorAll('.file-toolbar button'))if(el.textContent.trim()==='アプリ内に保存')el.disabled=isReadOnly||fileBusy||lock;
+ const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const lock=currentLocked();if(lock){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);if(!isReadOnly&&!fileBusy)document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);}typeSelect.disabled=isReadOnly||fileBusy||returning||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));for(const el of document.querySelectorAll('.file-toolbar button'))if(el.textContent.trim()==='アプリ内に保存')el.disabled=isReadOnly||fileBusy||lock;
   const peer=currentDocId&&window.SharedWorkspace&&!SharedWorkspace.canEditRecord({id:currentDocId});
   if(peer){typeSelect.disabled=true;const row=savedEstimates.find(r=>r.id===currentDocId);$('create-invoice').disabled=isReadOnly||fileBusy||locked(row)||row?.documentType==='invoice'||!SharedWorkspace.canIssueRecord(row);if(!isReadOnly&&!fileBusy)document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);}
   for(const button of document.querySelectorAll('[data-db-action="delete"]')){const row=savedEstimates.find(r=>r.id===button.dataset.docId);button.disabled=isReadOnly||fileBusy||locked(row)||Boolean(row&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord(row));}
@@ -6592,7 +6594,7 @@ firebase/app/dist/esm/index.esm.js:
   app=F.initializeApp(config.firebase,EDITION==='admin'?'estimate-invoice-sharing-admin':'estimate-invoice-sharing');authResolved=false;auth=F.initializeAuth(app,{persistence:[F.indexedDBLocalPersistence,F.browserLocalPersistence]});db=F.getDatabase(app);
   stops.push(F.onValue(F.ref(db,'.info/serverTimeOffset'),snapshot=>{clockOffset=Number(snapshot.val())||0;}));
   stops.push(F.onValue(F.ref(db,'.info/connected'),snapshot=>{connected=snapshot.val()===true;if(connected){void flush();void cleanupDeletedInvitationLinks();}paint();}));
-  authStop=F.onAuthStateChanged(auth,value=>{authResolved=true;user=value;if(user){if(state.lastUid!==user.uid)state.lastMember=null;state.lastUid=user.uid;attachTeam();}else{member=null;fresh=false;stopRecords();if(memberStop)memberStop();memberStop=null;paint();updateAccessControls();}});
+  const observedAuth=auth;authStop=F.onAuthStateChanged(observedAuth,value=>{if(auth!==observedAuth||value?.uid!==observedAuth.currentUser?.uid)return;authResolved=true;user=value;if(user){if(state.lastUid!==user.uid)state.lastMember=null;state.lastUid=user.uid;attachTeam();}else{member=null;fresh=false;stopRecords();if(memberStop)memberStop();memberStop=null;paint();updateAccessControls();}});
  await auth.authStateReady();})();try{await starting;}finally{starting=null;paint();}
  }
  async function share(id){if(!requireEditing())return;if(!active())return status('Firebase共有にログインし、参加承認を受けてください。');const row=savedEstimates.find(item=>item.id===id);if(!row)return;if(state.maps[id]&&!state.maps[id].sharingOff)return;
@@ -6607,7 +6609,7 @@ firebase/app/dist/esm/index.esm.js:
  const oldSave=saveCurrentEstimate;saveCurrentEstimate=async()=>{if(EDITION==='input'&&!active()){status('管理者のQRで登録し、承認を受けてから作成してください。');return false;}const id=currentDocId;if(id&&state.maps[id]&&!canEditRecord({id})){showToast('この共有書類を修正できるのは管理者と登録した本人です。','info');return false;}const ok=await oldSave();if(ok)recordChanged(currentDocId);return ok;};window.saveToDatabase=()=>saveCurrentEstimate();
  const oldDelete=confirmDeleteEstimate;window.confirmDeleteEstimate=async id=>{if(state.maps[id]&&!canEditRecord({id})){showToast('この共有書類を削除できるのは管理者と登録した本人です。','info');return;}const before=savedEstimates.some(row=>row.id===id);await oldDelete(id);if(before&&!savedEstimates.some(row=>row.id===id)&&state.maps[id])await enqueue(id,true);};
  const oldList=renderDatabaseList;window.renderDatabaseList=()=>{oldList();decorate();};
- const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const registrationLocked=EDITION==='input'&&!active();const blocked=registrationLocked||currentDocId&&state.maps[currentDocId]&&!canEditRecord({id:currentDocId});if(blocked){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);document.querySelectorAll('[data-settings-open]').forEach(el=>el.disabled=true);for(const button of document.querySelectorAll('.file-toolbar button'))if(button.textContent.trim()==='アプリ内に保存')button.disabled=true;if(!registrationLocked&&!isReadOnly&&!fileBusy){document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);const row=savedEstimates.find(r=>r.id===currentDocId);$('create-invoice').disabled=!row||row.documentType==='invoice'||!canIssueRecord(row)||DocumentLock.locked(row);}}decorate();};
+ const oldAccess=updateAccessControls;updateAccessControls=()=>{oldAccess();const registrationLocked=EDITION==='input'&&!active();const blocked=registrationLocked||currentDocId&&state.maps[currentDocId]&&!canEditRecord({id:currentDocId});if(blocked){document.querySelectorAll('#view-input input,#view-input select,#view-input textarea,#view-input button').forEach(el=>el.disabled=true);for(const button of document.querySelectorAll('.file-toolbar button'))if(button.textContent.trim()==='アプリ内に保存')button.disabled=true;if(!registrationLocked&&!isReadOnly&&!fileBusy){document.querySelectorAll('#view-input button[onclick="newEstimate()"],#view-input button[onclick="switchTab(\'preview\')"],#view-input [data-input-save="pdf"]').forEach(el=>el.disabled=false);const row=savedEstimates.find(r=>r.id===currentDocId);$('create-invoice').disabled=!row||row.documentType==='invoice'||!canIssueRecord(row)||DocumentLock.locked(row);}}decorate();};
  window.SharedWorkspace={isSharedRecord:id=>!!state.maps[id]&&!state.maps[id].sharingOff,exportState,restoreState,recordDeleted:id=>{if(state.maps[id]?.sharingOff){delete state.maps[id];return persist();}return enqueue(id,true)},recordChanged,canEditRecord,canIssueRecord,invoiceAction,share,unshare,setSharing:(id,on)=>on?share(id):unshare(id),resolveConflict,flush,validateConfig};
  // Invitation UI is appended inside the shared workspace closure.
  let mode=EDITION==='admin'?'admin':'choose',pendingInvite=null,qrPayload=null,qrInfo=null,cameraStream=null,cameraFrame=0,lastFrame=0,joining=false,issuing=false,cameraGeneration=0;
@@ -6914,7 +6916,8 @@ firebase/app/dist/esm/index.esm.js:
 
  window.AppPresentation={showRole:()=>{showRole();syncCreator()},applyCreator:raw=>{const before=collectFormData();assignCreator(raw);try{const base=JSON.parse(formBaseline);if(base.preparedBy===before.preparedBy){base.preparedBy=creator.name;base.preparedByUid=creator.uid;formBaseline=JSON.stringify(base);}}catch{}syncCreator();updatePreview();updateDirtyStatus();}};showRole();
  const tools=$('ui-tools'),menu=tools.querySelector('.ui-tools-menu');
- function placeMenu(){if(!tools.open)return;const rect=tools.querySelector('summary').getBoundingClientRect(),vp=window.visualViewport,screenBottom=(vp?.offsetTop||0)+(vp?.height||innerHeight),headerBottom=document.querySelector('header').getBoundingClientRect().bottom,width=Math.min(300,innerWidth-24),top=Math.max(headerBottom+5,Math.min(rect.bottom+8,screenBottom-145));Object.assign(menu.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12))+'px',right:'auto',width:width+'px',maxHeight:Math.max(75,screenBottom-top-12)+'px'});}
+ const version=document.createElement('small');version.id='app-version-label';version.textContent='バージョン '+(document.querySelector('meta[name="application-version"]')?.content||'');menu.append(version);
+ function placeMenu(){if(!tools.open)return;window.AppLocalSettings?.refresh();const rect=tools.querySelector('summary').getBoundingClientRect(),vp=window.visualViewport,screenBottom=(vp?.offsetTop||0)+(vp?.height||innerHeight),headerBottom=document.querySelector('header').getBoundingClientRect().bottom,width=Math.min(300,innerWidth-24),top=Math.max(headerBottom+5,Math.min(rect.bottom+8,screenBottom-145));Object.assign(menu.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12))+'px',right:'auto',width:width+'px',maxHeight:Math.max(75,screenBottom-top-12)+'px'});}
  tools.addEventListener('toggle',placeMenu);window.addEventListener('resize',placeMenu);window.addEventListener('scroll',placeMenu,{passive:true});window.visualViewport?.addEventListener('resize',placeMenu);window.visualViewport?.addEventListener('scroll',placeMenu);
  const floating=document.createElement('button');floating.type='button';floating.id='ui-exit-floating';floating.className='ui-button ui-danger no-print';floating.textContent='アプリを終了';floating.onclick=()=>requestExit();document.body.append(floating);
  const access=updateAccessControls;updateAccessControls=()=>{access();syncCreator();window.AppLocalSettings?.refresh();floating.disabled=fileBusy||exitConfirmed;};
