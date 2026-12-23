@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.8.2">
+<meta name="application-version" content="1.8.3">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -633,7 +633,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 
 </head>
-<body class="text-slate-800 antialiased"><section class="app-notice no-print" style="margin:12px;padding:14px;border:1px solid #bbd0e8;background:#f1f7ff;border-radius:10px"><strong>管理者用・入力用のアプリを分けました（1.8.2）</strong><p>この入口は従来データの確認・PDFバックアップ用にも使えます。新しいアプリは保存・ログインが別です。同じブラウザーの既存登録は対応するアプリへ引き継ぎます。</p><a href="./admin/">管理者用を開く</a>　<a href="./input/">入力用を開く</a><p>入力用は管理者発行のQR・名前だけで参加します。どちらも見積書・請求書を作成できます。</p></section>
+<body class="text-slate-800 antialiased"><section class="app-notice no-print" style="margin:12px;padding:14px;border:1px solid #bbd0e8;background:#f1f7ff;border-radius:10px"><strong>管理者用・入力用のアプリを分けました（1.8.3）</strong><p>この入口は従来データの確認・PDFバックアップ用にも使えます。新しいアプリは保存・ログインが別です。同じブラウザーの既存登録は対応するアプリへ引き継ぎます。</p><a href="./admin/">管理者用を開く</a>　<a href="./input/">入力用を開く</a><p>入力用は管理者発行のQR・名前だけで参加します。どちらも見積書・請求書を作成できます。</p></section>
 
     <!-- トップナビゲーションバー（印刷時は非表示） -->
     <header class="no-print bg-slate-900 text-white shadow-md sticky top-0 z-40">
@@ -6466,14 +6466,15 @@ firebase/app/dist/esm/index.esm.js:
  }
  function serialize(record){const normalized=EstimateDownloadWorkflow.normalized(record);delete normalized.id;delete normalized.createdAt;delete normalized.updatedAt;const text=JSON.stringify(normalized);if(new TextEncoder().encode(text).length>3800000)throw Error('この書類は共有できる容量を超えています。会社印などを小さくしてください。');return text;}
  function persist(){return AppRecovery.ready()?AppRecovery.saveNow():Promise.resolve(false);}
- function exportState(){return clone(state);}
+ const cachedMember=value=>{if(!value)return null;const clean=clone(value);delete clean.inviteId;return clean;};
+ function exportState(){const copy=clone(state);copy.lastMember=cachedMember(copy.lastMember);return copy;}
  function restoreState(raw){
   if(!raw||raw.projectId!==config?.firebase?.projectId||raw.teamId!==config?.teamId)return;
   const clean={projectId:raw.projectId,teamId:raw.teamId,lastUid:typeof raw.lastUid==='string'?raw.lastUid:'',lastMember:raw.lastMember?.status==='active'?raw.lastMember:null,maps:{},pending:{},conflicts:{}};
   for(const [id,m]of Object.entries(raw.maps||{}))if(validID(id)&&validID(m?.remoteId)&&validID(m?.teamId)&&typeof m.ownerUid==='string')clean.maps[id]={remoteId:m.remoteId,teamId:m.teamId,ownerUid:m.ownerUid,revision:Number(m.revision)||0,sharingOff:m.sharingOff===true,status:m.status==='sending'?'pending':m.status||'shared'};
   for(const [id,p]of Object.entries(raw.pending||{}))if(clean.maps[id]&&typeof p?.dataJSON==='string'&&p.dataJSON.length<4000000&&typeof p.opId==='string')clean.pending[id]=p;
   for(const [id,c]of Object.entries(raw.conflicts||{}))if(clean.maps[id]&&c?.remote&&Number.isFinite(c.remote.revision))clean.conflicts[id]=c;
-  state=clean;restored=true;
+  clean.lastMember=cachedMember(clean.lastMember);state=clean;restored=true;
  }
  function localID(remoteId){return Object.keys(state.maps).find(id=>state.maps[id].remoteId===remoteId);}
  function refresh(){renderDatabaseList();updateAccessControls();updateDirtyStatus();paint();void persist();}
@@ -6559,13 +6560,13 @@ firebase/app/dist/esm/index.esm.js:
  }
  async function flush(){if(!active()||!connected||!fresh)return;for(const [id,p]of Object.entries(state.pending))if(!flying.has(id)&&!state.conflicts[id])void send(id,p);}
  function stopRecords(){recordEpoch++;if(inviteStop)inviteStop();inviteStop=null;invites={};for(const stop of recordStops)stop();recordStops=[];if(adminStop)adminStop();adminStop=null;members={};}
- function listenRecords(){stopRecords();if(!active())return;const epoch=recordEpoch,incoming=snapshot=>{if(epoch===recordEpoch&&active())applyRemote(snapshot.key,snapshot.val());},failed=e=>{if(epoch===recordEpoch&&active())status(explain(e));};recordStops.push(F.onChildAdded(r('records'),incoming,failed),F.onChildChanged(r('records'),incoming,failed));if(isAdmin()){adminStop=F.onValue(r('members'),snapshot=>{members=snapshot.val()||{};paint();},e=>status(explain(e)));inviteStop=F.onValue(r('invites'),snapshot=>{invites=snapshot.val()||{};paint();},e=>status(explain(e)));}void flush();}
+ function listenRecords(){stopRecords();if(!active())return;const epoch=recordEpoch,incoming=snapshot=>{if(epoch===recordEpoch&&active())applyRemote(snapshot.key,snapshot.val());},failed=e=>{if(epoch===recordEpoch&&active())status(explain(e));};recordStops.push(F.onChildAdded(r('records'),incoming,failed),F.onChildChanged(r('records'),incoming,failed));if(isAdmin()){adminStop=F.onValue(r('members'),snapshot=>{members=snapshot.val()||{};paint();void cleanupDeletedInvitationLinks();},e=>status(explain(e)));inviteStop=F.onValue(r('invites'),snapshot=>{invites=snapshot.val()||{};if(qrPayload&&!invites[qrPayload.inviteId])forgetInvitation(qrPayload.inviteId);paint();void cleanupDeletedInvitationLinks();},e=>status(explain(e)));}void flush();}
  function attachTeam(){
   stopRecords();if(memberStop)memberStop();memberStop=null;fresh=false;member=null;
   if(!user||!config.teamId){paint();return;}
   if(state.projectId!==config.firebase.projectId||state.teamId!==config.teamId){state={projectId:config.firebase.projectId,teamId:config.teamId,lastUid:user.uid,lastMember:null,maps:{},pending:{},conflicts:{}};}
   if(state.lastUid===user.uid&&!connected)member=state.lastMember;
-  memberStop=F.onValue(r('members/'+user.uid),snapshot=>{const oldStatus=member?.status;member=snapshot.val();if(oldStatus!==member?.status)lastError='';fresh=true;state.lastUid=user.uid;state.lastMember=member?.status==='active'?member:null;listenRecords();refresh();},e=>{fresh=false;status(explain(e));});paint();
+  memberStop=F.onValue(r('members/'+user.uid),snapshot=>{const oldStatus=member?.status;member=cachedMember(snapshot.val());if(oldStatus!==member?.status)lastError='';fresh=true;state.lastUid=user.uid;state.lastMember=member?.status==='active'?cachedMember(member):null;listenRecords();refresh();},e=>{fresh=false;status(explain(e));});paint();
  }
  function explain(error){const code=String(error?.code||error?.message||error);if(code.includes('invalid-credential')||code.includes('wrong-password')||code.includes('user-not-found'))return 'メールアドレスまたはパスワードを確認してください。';if(code.includes('email-already-in-use'))return 'このメールアドレスは登録済みです。「ログイン」を使用してください。';if(code.includes('permission')||code.includes('PERMISSION'))return '参加承認とRealtime Databaseのルール設定を確認してください。';if(code.includes('network'))return '通信できません。インターネット接続を確認してください。';if(code.includes('operation-not-allowed'))return '共有の初回設定が必要です。管理者に認証設定を確認してください。';return code.slice(0,300);}
  function validateConfig(text){
@@ -6578,7 +6579,7 @@ firebase/app/dist/esm/index.esm.js:
   if(window.NativeHost)await NativeHost.call('firebaseNetwork',{databaseURL:config.firebase.databaseURL,projectId:config.firebase.projectId});
   app=F.initializeApp(config.firebase,EDITION==='admin'?'estimate-invoice-sharing-admin':'estimate-invoice-sharing');auth=F.initializeAuth(app,{persistence:[F.indexedDBLocalPersistence,F.browserLocalPersistence]});db=F.getDatabase(app);
   stops.push(F.onValue(F.ref(db,'.info/serverTimeOffset'),snapshot=>{clockOffset=Number(snapshot.val())||0;}));
-  stops.push(F.onValue(F.ref(db,'.info/connected'),snapshot=>{connected=snapshot.val()===true;if(connected)void flush();paint();}));
+  stops.push(F.onValue(F.ref(db,'.info/connected'),snapshot=>{connected=snapshot.val()===true;if(connected){void flush();void cleanupDeletedInvitationLinks();}paint();}));
   authStop=F.onAuthStateChanged(auth,value=>{user=value;if(user){if(state.lastUid!==user.uid)state.lastMember=null;state.lastUid=user.uid;attachTeam();}else{member=null;fresh=false;stopRecords();if(memberStop)memberStop();memberStop=null;paint();updateAccessControls();}});
  await auth.authStateReady();})();try{await starting;}finally{starting=null;}
  }
@@ -6600,6 +6601,35 @@ firebase/app/dist/esm/index.esm.js:
  let mode=EDITION==='admin'?'admin':'choose',pendingInvite=null,qrPayload=null,qrInfo=null,cameraStream=null,cameraFrame=0,lastFrame=0,joining=false,issuing=false,cameraGeneration=0;
  const PREFIX='tsukasa-share:1:',DEFAULT_PUBLIC_APP_URL='https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/input/';
  const inviteDeletes=new Set(),memberDeletes=new Set();
+ let invitationCleanup=null,invitationCleanupAgain=false;
+ function forgetInvitation(id){
+  const matches=text=>{try{return parseInvitation(text).inviteId===id;}catch{return false;}};
+  if(pendingInvite?.inviteId===id)pendingInvite=null;
+  if(qrPayload?.inviteId===id){qrPayload=null;qrInfo=null;const canvas=$('cloud-invite-canvas');canvas?.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);$('cloud-invite-modal')?.classList.add('hidden');if($('cloud-invite-link'))$('cloud-invite-link').value='';if($('cloud-invite-expiry'))$('cloud-invite-expiry').textContent='';if($('cloud-invite-status'))$('cloud-invite-status').textContent='';}
+  const pasted=$('cloud-invite-text');if(pasted&&matches(pasted.value))pasted.value='';
+  const hash=new URLSearchParams(location.hash.slice(1));if(matches(hash.get('join'))){hash.delete('join');history.replaceState(null,'',location.pathname+location.search+(hash.size?'#'+hash.toString():''));}
+ }
+ // A deleted invitation is not a deleted participant. Remove only the obsolete
+ // reference, including references left by older app versions. Never alter UID,
+ // name, approval, role, auth persistence, documents or their ownership.
+ function cleanupDeletedInvitationLinks(){
+  if(!isAdmin()||!connected||!fresh)return Promise.resolve();
+  if(invitationCleanup){invitationCleanupAgain=true;return invitationCleanup;}
+  const team=config.teamId,actor=user.uid,current=()=>isAdmin()&&connected&&fresh&&config.teamId===team&&user?.uid===actor;
+  invitationCleanup=(async()=>{
+   do{invitationCleanupAgain=false;
+    for(const [uid,value]of Object.entries(members)){
+     if(!current())return;const id=value?.inviteId;
+     if(uid===actor||!id||value.status==='removed'||invites[id])continue;
+     // A server read distinguishes an actually deleted QR from an invitation
+     // snapshot that has not arrived yet. Network/read errors never mean deletion.
+     const invitation=await F.get(r('invites/'+id));if(invitation.exists()||!current())continue;
+     await F.runTransaction(r('members/'+uid),record=>{if(!current()||!record||record.inviteId!==id||record.status==='removed')return;const next={...record};delete next.inviteId;return next;},{applyLocally:false});
+    }
+   }while(invitationCleanupAgain&&current());
+  })().catch(error=>{if(current())status('古いQR情報の整理を完了できませんでした。利用者の登録は維持しています。再接続後に再試行します。'+explain(error));}).finally(()=>{invitationCleanup=null;});
+  return invitationCleanup;
+ }
  function publicAppURL(value){const u=new URL(value||DEFAULT_PUBLIC_APP_URL);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hostname==='localhost'||/^(127\.|192\.168\.|10\.)/.test(u.hostname))throw Error('参加用アプリを公開したHTTPSのURLを入力してください。');u.hash='';u.search='';const base=new URL(DEFAULT_PUBLIC_APP_URL);if(u.origin===base.origin&&['/mitsumori-seikyuu-tsukasa/','/mitsumori-seikyuu-tsukasa/admin/','/mitsumori-seikyuu-tsukasa/admin/index.html'].includes(u.pathname))u.pathname=base.pathname;return u.href;}
  function invitationURL(code){const fallback=DEFAULT_PUBLIC_APP_URL,u=new URL(publicAppURL(config?.inviteAppURL||fallback));u.hash=new URLSearchParams({join:code}).toString();return u.href;}
  const saveConfig=()=>localStorage.setItem(CFG,JSON.stringify(config));
@@ -6625,7 +6655,7 @@ firebase/app/dist/esm/index.esm.js:
   await useFirebase(value.firebase);if(!auth.currentUser)await F.signInAnonymously(auth);user=auth.currentUser;
   let own=(await F.get(F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/members/'+user.uid))).val();
   if(EDITION==='input'&&own?.role==='admin'||user.isAnonymous&&(own?.status==='removed'||!own&&config.teamId===value.teamId)){await F.signOut(auth);const result=await F.signInAnonymously(auth);user=result.user;own=null;}
-  if(own&&['active','pending','blocked'].includes(own.status)){config.teamId=value.teamId;config.name=own.name;saveConfig();attachTeam();pendingInvite=null;stopCamera();$('cloud-scan-modal').classList.add('hidden');modal.classList.remove('hidden');lastError='';paint();return;}
+  if(own&&['active','pending','blocked'].includes(own.status)){config.teamId=value.teamId;config.name=own.name;saveConfig();attachTeam();pendingInvite=null;forgetInvitation(value.inviteId);stopCamera();$('cloud-scan-modal').classList.add('hidden');modal.classList.remove('hidden');lastError='';paint();return;}
   const info=(await F.get(F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/invites/'+value.inviteId)).catch(e=>{if(String(e.code||e.message).toLowerCase().includes('permission'))throw Error('使用済み・無効・期限切れのQRです。管理者から新しいQRを受け取ってください。');throw e;})).val();
   if(!info||info.revoked||info.expiresAt<=Date.now()+clockOffset||info.claimedByUid&&info.claimedByUid!==user.uid||own?.status==='removed'&&own.inviteId===value.inviteId)throw Error('使用済み・無効・期限切れのQRです。管理者から新しいQRを受け取ってください。');
   pendingInvite={...value,info};stopCamera();$('cloud-scan-modal').classList.add('hidden');modal.classList.remove('hidden');$('ui-tools').open=false;
@@ -6640,7 +6670,7 @@ firebase/app/dist/esm/index.esm.js:
    if(!claimed)throw Error('このQRは使用できません。管理者から新しいQRを受け取ってください。');
    const memberRef=F.ref(db,'estimateInvoice/v1/teams/'+value.teamId+'/members/'+user.uid),old=(await F.get(memberRef)).val();
    if(!old||old.status==='removed')await F.set(memberRef,{name,email:user.email||'',role:'member',status:'pending',createdAt:F.serverTimestamp(),inviteId:value.inviteId});
-   config.name=name;config.teamName=value.info.teamName;config.teamId=value.teamId;saveConfig();pendingInvite=null;lastError='';mode='choose';attachTeam();await persist();
+   config.name=name;config.teamName=value.info.teamName;config.teamId=value.teamId;saveConfig();pendingInvite=null;forgetInvitation(value.inviteId);lastError='';mode='choose';attachTeam();await persist();
    void F.updateProfile(user,{displayName:name}).catch(()=>{});
   }finally{joining=false;paint();}
  }
@@ -6680,8 +6710,8 @@ firebase/app/dist/esm/index.esm.js:
  async function savePublicAppURL(){if(!isAdmin()||!qrPayload)return;config.inviteAppURL=publicAppURL($('cloud-public-app-url').value.trim());saveConfig();await showInvitation(qrPayload.inviteId,invites[qrPayload.inviteId]||qrInfo);showToast('参加用の公開URLを保存しました。','success');}
  async function deleteInvitation(id){
   if(!isAdmin()||inviteDeletes.has(id))return;const info=invites[id];if(!info||!info.revoked&&info.expiresAt>Date.now()+clockOffset)throw Error('利用可能なQRは、先に無効にしてください。');
-  if(await askDecision('無効なQRを削除','このQRを発行履歴から削除します。保存済みのQRも使用できなくなります。登録済みの利用者と共有書類は削除しません。',[['cancel','戻る'],['delete','QRを削除する']])!=='delete')return;
-  inviteDeletes.add(id);try{await F.set(r('invites/'+id),null);if(qrPayload?.inviteId===id){qrPayload=null;$('cloud-invite-modal').classList.add('hidden');}showToast('無効なQRを削除しました。','success');}catch(e){throw Error(explain(e)+' 管理者用のQR削除ルールが公開済みか確認してください。');}finally{inviteDeletes.delete(id);paint();}
+  if(await askDecision('無効なQRを削除','このQRを発行履歴から削除し、古いQRの参照情報も整理します。登録済みの入力者は、同じ名前・ID・権限で引き続き利用できます。保存済みのQRでの新規登録はできなくなります。書類は残ります。',[['cancel','戻る'],['delete','QRを削除する']])!=='delete')return;
+  inviteDeletes.add(id);try{await F.set(r('invites/'+id),null);forgetInvitation(id);await cleanupDeletedInvitationLinks();showToast('古いQRを削除しました。入力者の利用は継続します。','success');}catch(e){throw Error(explain(e)+' 管理者用のQR削除ルールが公開済みか確認してください。');}finally{inviteDeletes.delete(id);paint();}
  }
  async function revokeInvitation(id){if(!isAdmin())return;await F.update(r('invites/'+id),{revoked:true});if(qrPayload?.inviteId===id)$('cloud-invite-modal').classList.add('hidden');}
  async function removeMember(uid){
