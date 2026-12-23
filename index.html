@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="1.8.5">
+<meta name="application-version" content="1.8.6">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; frame-src 'self' blob: data: https://*.firebaseio.com https://*.firebasedatabase.app; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -633,7 +633,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 
 </head>
-<body class="text-slate-800 antialiased"><section class="app-notice no-print" style="margin:12px;padding:14px;border:1px solid #bbd0e8;background:#f1f7ff;border-radius:10px"><strong>管理者用・入力用のアプリを分けました（1.8.5）</strong><p>この入口は従来データの確認・PDFバックアップ用にも使えます。新しいアプリは保存・ログインが別です。同じブラウザーの既存登録は対応するアプリへ引き継ぎます。</p><a href="./admin/">管理者用を開く</a>　<a href="./input/">入力用を開く</a><p>入力用は管理者発行のQR・名前だけで参加します。どちらも見積書・請求書を作成できます。</p></section>
+<body class="text-slate-800 antialiased"><section class="app-notice no-print" style="margin:12px;padding:14px;border:1px solid #bbd0e8;background:#f1f7ff;border-radius:10px"><strong>管理者用・入力用のアプリを分けました（1.8.6）</strong><p>この入口は従来データの確認・PDFバックアップ用にも使えます。新しいアプリは保存・ログインが別です。各アプリはそれぞれの保存データ・登録情報を使用します。</p><a href="./admin/">管理者用を開く</a>　<a href="./input/">入力用を開く</a><p>入力用は管理者発行のQR・名前だけで参加します。どちらも見積書・請求書を作成できます。</p></section>
 
     <!-- トップナビゲーションバー（印刷時は非表示） -->
     <header class="no-print bg-slate-900 text-white shadow-md sticky top-0 z-40">
@@ -4627,7 +4627,7 @@ window.PDFFieldText = (() => {
   const previousTab=switchTab;window.switchTab=tab=>{previousTab(tab);schedule();};
   const previousBaseline=setFormBaseline;setFormBaseline=data=>{previousBaseline(data);schedule();};
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void flush(true);});window.addEventListener('pagehide',()=>{void flush(true);});
-  window.AppRecovery={saveNow:()=>flush(true),capture,keys:{full:FULL,draft:DRAFT},ready:()=>ready,importLegacy:async()=>{if(!ready||fileBusy)return false;if(savedEstimates.length){showToast('このアプリに書類があります。旧版の全データバックアップPDFから追加読込してください。','info');return false;}const snapshot=await window.AppEditionMigration?.read();if(!valid(snapshot)){showToast('この保存領域に旧版データがありません。旧版で全データバックアップPDFを保存し、このアプリで追加読込してください。','info');return false;}if(await askDecision('旧版データの引継ぎ',snapshot.records.length+'件の書類・入力中データ・自社設定をこのアプリへコピーします。旧版のデータは残します。管理者は同じアカウントでログインし、入力者は元のQR登録を引き継げる保存領域で使用してください。',[['cancel','戻る'],['import','このアプリに引き継ぐ']])!=='import')return false;restoring=true;try{window.AppEditionMigration.settings();restore(snapshot);}finally{restoring=false;}const ok=await flush(true);if(ok)showToast('旧版のデータを引き継ぎました。','success');return ok;}};
+  window.AppRecovery={saveNow:()=>flush(true),capture,keys:{full:FULL,draft:DRAFT},ready:()=>ready};
   const tools=document.querySelector('.ui-tools-menu');const button=document.createElement('button');button.type='button';button.className='ui-button';button.textContent='今すぐアプリ内保存';button.onclick=()=>flush(true);tools.append(button);
   $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>自動アプリ内保存：</strong>入力内容・書類一覧・会社印をこの端末に保存し、次回起動時に自動復元します。保存状態は画面上部に表示します。同じ端末・同じブラウザで開くと復元できます。アプリのアンインストールやブラウザのデータ消去に備えて、大切なデータは全データバックアップPDFでも保存してください。</p>');
   window.addEventListener('DOMContentLoaded',async()=>{
@@ -4635,7 +4635,6 @@ window.PDFFieldText = (() => {
     try{
       const local=parse(FULL),db=await readDB(),draft=parse(DRAFT);let saved=[local,db].filter(value=>valid(value)).sort((a,b)=>b.savedAt-a.savedAt)[0];
       if(valid(draft,false)&&(!saved||draft.savedAt>saved.savedAt))saved={...draft,records:saved?.records||[]};
-      if(!saved)saved=await window.AppEditionMigration?.prepare();
       if(saved){restore(saved);lastSaved=saved.savedAt;say('前回のアプリ内保存（'+time(saved.savedAt)+'）を復元しました。');}
       else if(local||db||draft)say('アプリ内保存データを読み取れませんでした。保存したPDFから追加読込してください。');
       else say('自動アプリ内保存：入力内容と書類一覧をこの端末に保存します。');
@@ -4714,7 +4713,7 @@ window.PDFFieldText = (() => {
     const actions=document.createElement('div');actions.className='app-actions no-print';
     const status=document.createElement('p');status.id=id+'-status';status.className='note-status';status.setAttribute('role','status');
     const b=btn(title+'を更新',async()=>{
-      if(!requireEditing())return;
+      if(window.AppLocalSettings?!AppLocalSettings.canEdit():!requireEditing())return;
       if(![...panel.querySelectorAll('input,select')].every(el=>el.reportValidity()))return;
       b.disabled=true;
       try{
@@ -5412,7 +5411,22 @@ SOFTWARE.
 <script id="document-settings-menu">(() => {
  const $=id=>document.getElementById(id),menu=document.querySelector('.ui-tools-menu');
  const panels=[['company','ui-company-card','発行元情報（自社データ）'],['seal','company-seal-panel','会社印を登録・調整'],['layout','layout-settings-panel','レイアウトデザイン設定']];
- const locked=()=>isReadOnly||fileBusy||Boolean(window.DocumentLock?.currentLocked())||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));
+ const copy=x=>JSON.parse(JSON.stringify(x));let session=null;
+ const locked=()=>isReadOnly||fileBusy||exitConfirmed;
+ const protectedDocument=()=>Boolean(window.DocumentLock?.currentLocked())||Boolean(currentDocId&&window.SharedWorkspace?.canEditRecord&&!SharedWorkspace.canEditRecord({id:currentDocId}));
+ const collect=collectFormData;collectFormData=()=>session?.protected?copy(session.draft):collect();
+ function begin(key){
+  const guarded=protectedDocument(),draft=copy(collectFormData());session={key,protected:guarded,draft,baseline:formBaseline,unsaved:forceUnsaved,id:currentDocId,record:JSON.stringify(savedEstimates.find(r=>r.id===currentDocId)||null)};
+  if(guarded){const defaults=AppSettings.export(),layout={...draft.layout,...(defaults.layout||{})};delete layout.pdfTemplate;delete layout.sourceName;putEstimateInForm({...draft,documentType:'estimate',company:defaults.company||draft.company,layout,seal:defaults.documentDefaults?.seal||draft.seal,bankDetails:defaults.documentDefaults?.bank||''});}
+  updateAccessControls();
+ }
+ function finish(){
+  if(!session)return;flushBrowserPreferences();const previous=session;session=null;
+  if(previous.protected){const latest=savedEstimates.find(r=>r.id===previous.id),changed=JSON.stringify(latest||null)!==previous.record;putEstimateInForm(changed&&latest?latest:previous.draft);currentDocId=previous.id;formBaseline=changed&&latest?JSON.stringify(collectFormData()):previous.baseline;forceUnsaved=changed&&latest?false:previous.unsaved;updatePreview();updateDirtyStatus();}
+  updateAccessControls();void AppRecovery.saveNow();
+ }
+ function refresh(){const data=collectFormData(),fixed=!session?.protected&&(data.documentType==='invoice'||Boolean(window.EstimateOriginalPDF?.active(data))),fixedKeys=['in-layout-theme','in-title-align','in-min-rows','in-issuer-position','in-table-font'];for(const [key,id]of panels){$(id)?.querySelectorAll('input,select,textarea,button').forEach(el=>el.disabled=locked()||(fixed&&fixedKeys.includes(el.id)));const b=$('settings-'+key+'-open');if(b)b.disabled=locked();}}
+ window.AppLocalSettings={canEdit:()=>!locked(),protected:()=>!!session?.protected,refresh};
  const style=document.createElement('style');style.textContent='.document-settings-modal .app-panel{max-width:800px}.document-settings-heading{display:flex;justify-content:space-between;align-items:center;gap:14px}.document-settings-modal details{padding:0;border:0;box-shadow:none;background:transparent}.document-settings-modal details>summary{display:none}.document-settings-modal details>div:first-of-type{margin-top:0;padding-top:8px;border-top:0}.document-settings-modal .app-panel{overflow-wrap:anywhere}@media(max-width:520px){.document-settings-modal .grid-cols-2,.document-settings-modal .grid-cols-3{grid-template-columns:minmax(0,1fr)}.document-settings-modal .col-span-2{grid-column:span 1}}';document.head.append(style);
  for(const [key,id,title]of panels){
   const card=$(id);if(!card)continue;
@@ -5420,12 +5434,12 @@ SOFTWARE.
   const panel=document.createElement('div');panel.className='app-panel';const heading=document.createElement('div');heading.className='document-settings-heading';const h=document.createElement('h2');h.id='settings-'+key+'-title';h.textContent=title;const close=document.createElement('button');close.type='button';close.className='ui-button';close.id='settings-'+key+'-close';close.textContent='閉じる';heading.append(h,close);panel.append(heading);
   const hint=document.createElement('p');hint.className='note-hint';hint.textContent='内容を変更したら、この画面内の更新ボタンを押してください。書類一覧への登録・更新は「アプリ内に保存」で行います。';panel.append(hint,card);card.open=true;dialog.append(panel);document.body.append(dialog);
   const button=document.createElement('button');button.type='button';button.id='settings-'+key+'-open';button.dataset.settingsOpen=key;button.className='ui-button';button.textContent=title;menu.append(button);
-  button.onclick=()=>{if(!requireEditing()||locked())return;$('ui-tools').open=false;card.open=true;dialog.classList.remove('hidden');close.focus();};
-  const dismiss=()=>{dialog.classList.add('hidden');$('ui-tools').querySelector('summary').focus();};close.onclick=dismiss;dialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();dismiss();}});
+  button.onclick=()=>{if(locked())return;begin(key);hint.textContent=session.protected?'この端末の新規書類用の設定を更新します。選択中の書類は変更しません。':'内容を変更したら、この画面内の更新ボタンを押してください。書類一覧への登録・更新は「アプリ内に保存」で行います。';$('ui-tools').open=false;card.open=true;dialog.classList.remove('hidden');close.focus();};
+  const dismiss=()=>{dialog.classList.add('hidden');finish();$('ui-tools').querySelector('summary').focus();};close.onclick=dismiss;dialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();dismiss();}});
   const changed=()=>{if(!AppRecovery.ready()||locked())return;updatePreview();updateDirtyStatus();void AppRecovery.saveNow();};card.addEventListener('input',changed);card.addEventListener('change',changed);
   window.registerAppDialog?.(dialog);
  }
- const previous=updateAccessControls;updateAccessControls=()=>{previous();const data=collectFormData(),fixed=data.documentType==='invoice'||Boolean(window.EstimateOriginalPDF?.active(data)),fixedKeys=['in-layout-theme','in-title-align','in-min-rows','in-issuer-position','in-table-font'];for(const [key,id]of panels){$(id)?.querySelectorAll('input,select,textarea,button').forEach(el=>el.disabled=locked()||(fixed&&fixedKeys.includes(el.id)));const button=$('settings-'+key+'-open');if(button)button.disabled=locked();}};
+ const previous=updateAccessControls;updateAccessControls=()=>{previous();refresh();};
  const guide=$('ui-guide'),walker=document.createTreeWalker(guide,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode())node.nodeValue=node.nodeValue.replace('入力画面の「会社印を登録・調整」を開いて','「その他の操作」→「会社印を登録・調整」を開いて');
  // Keep the basic information fields in their original input card.
  const first=guide.querySelector('.ui-guide-steps li:first-child p');if(first)first.textContent='入力画面の「1. 宛先・基本情報」で、宛先・件名・日付などを入力します。自社情報・会社印・レイアウトは「その他の操作」から設定します。';
@@ -6434,7 +6448,7 @@ firebase/app/dist/esm/index.esm.js:
  let config=null,app=null,auth=null,db=null,user=null,member=null,authResolved=false,connected=false,fresh=false,recordsReady=false,stops=[],memberStop=null,authStop=null,recordStops=[],adminStop=null,members={},lastError='',inviteStop=null,invites={},starting=null,clockOffset=0,recordEpoch=0;
  let state={projectId:'',teamId:'',lastUid:'',lastMember:null,maps:{},pending:{},conflicts:{}};const flying=new Map();let restored=false;
  try{config=JSON.parse(localStorage.getItem(CFG)||'null');}catch{}
- if(!config&&EDITION!=='auto')try{const old=JSON.parse(localStorage.getItem('tsukasa-estimate-firebase-v1-legacy-source')||'null');if(old?.firebase){config=clone(old);localStorage.setItem(CFG,JSON.stringify(config));}}catch{}
+
  if(!config?.firebase&&window.EstimateFirebaseDefaults)config={firebase:clone(window.EstimateFirebaseDefaults),name:'',teamId:''};
  const validID=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(s);
  const status=message=>{lastError=message||'';paint();};
@@ -6905,7 +6919,7 @@ firebase/app/dist/esm/index.esm.js:
  function placeMenu(){if(!tools.open)return;const rect=tools.querySelector('summary').getBoundingClientRect(),vp=window.visualViewport,screenBottom=(vp?.offsetTop||0)+(vp?.height||innerHeight),headerBottom=document.querySelector('header').getBoundingClientRect().bottom,width=Math.min(300,innerWidth-24),top=Math.max(headerBottom+5,Math.min(rect.bottom+8,screenBottom-145));Object.assign(menu.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(rect.right-width,innerWidth-width-12))+'px',right:'auto',width:width+'px',maxHeight:Math.max(75,screenBottom-top-12)+'px'});}
  tools.addEventListener('toggle',placeMenu);window.addEventListener('resize',placeMenu);window.addEventListener('scroll',placeMenu,{passive:true});window.visualViewport?.addEventListener('resize',placeMenu);window.visualViewport?.addEventListener('scroll',placeMenu);
  const floating=document.createElement('button');floating.type='button';floating.id='ui-exit-floating';floating.className='ui-button ui-danger no-print';floating.textContent='アプリを終了';floating.onclick=()=>requestExit();document.body.append(floating);
- const access=updateAccessControls;updateAccessControls=()=>{access();syncCreator();floating.disabled=fileBusy||exitConfirmed;};
+ const access=updateAccessControls;updateAccessControls=()=>{access();syncCreator();window.AppLocalSettings?.refresh();floating.disabled=fileBusy||exitConfirmed;};
  const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.prepared-by-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.prepared-by-controls select{flex:1;min-width:160px}.prepared-by-cell{max-width:160px;overflow-wrap:anywhere}#prepared-by-new{margin-top:10px;padding:12px;border:1px solid #c8d8ca;border-radius:10px;background:#f3faf4}#ui-tools:not([open])>.ui-tools-menu{display:none!important}#firebase-sharing-open[hidden]{display:none!important}.prepared-by-help{display:block;font-size:11px;color:#52657d;margin-top:5px}header h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#app-role-badge{display:inline-block;font-size:11px;line-height:1.5;padding:3px 8px;border-radius:6px;background:#dbeafe;color:#163f79;white-space:nowrap;letter-spacing:0;font-weight:700}#app-role-badge[data-role=admin]{background:#d8f2df;color:#185b2c}#pv-prepared-by{position:absolute;left:38px;bottom:10px;max-width:44%;font-size:11px;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap;color:#222}.ui-tools-menu{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;z-index:70;-webkit-overflow-scrolling:touch}#ui-exit-floating{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:35;min-height:44px;box-shadow:0 3px 15px #651b2220;background:#fff2f2;border:1px solid #edbfc5;color:#ad182a;font-weight:700}#ui-scroll-top{bottom:calc(74px + env(safe-area-inset-bottom))!important}body{padding-bottom:78px!important}body:has(.app-overlay:not(.hidden)) #ui-exit-floating,body:has(#ended-modal:not(.hidden)) #ui-exit-floating{visibility:hidden;pointer-events:none}@media print{#ui-exit-floating{display:none!important}body{padding-bottom:0!important}}';document.head.append(style);
  window.addEventListener('app-storage-ready',()=>{upgradeBaseline();showRole();syncCreator();updatePreview();updateAccessControls()});
  $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>担当者・利用区分：</strong>管理者用・入力用のどちらも、入力画面の「作成する書類」で見積書・請求書を選んで作成できます。見積書作成担当者は登録名を自動表示し、管理者だけがプルダウンで選択・新規追加できます。担当者名を変えても編集権限は変わりません。追加した担当者名はこの端末に保存します。タイトル横に「アプリ管理者」「入力用」を表示します。入力用の通常画面では「データ共有」を表示しません。利用者登録・利用者情報は「その他の操作」から開けます。</p><p><strong>その他の操作と終了：</strong>メニュー内を上下にスクロールして下の項目まで選べます。右下の「アプリを終了」でも、バックアップを確認してから終了します。</p>');

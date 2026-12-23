@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='1.8.5-input-30fa19857a07';
+const VERSION='1.8.6-input-32a6e2bd1275';
 const PREFIX='estimate-invoice-pwa-'+encodeURIComponent(new URL(self.registration.scope).pathname)+'-';
 const CACHE=PREFIX+VERSION;
 const ASSETS=['./index.html','./manifest.webmanifest','./pwa.js','../supplier-pdf-assets.js','../pdf-worker-assets.js','../icons/icon-192.png','../icons/icon-512.png','../icons/icon-maskable-512.png','../icons/apple-touch-icon.png'];
