@@ -1,0 +1,162 @@
+<!doctype html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Firebase初回設定 1.8.8</title><style>body{font-family:system-ui,sans-serif;background:#f3f6fa;color:#18283e;line-height:1.85;max-width:900px;margin:0 auto;padding:28px}main{background:white;padding:30px;border-radius:16px}h1{font-size:26px}h2{font-size:20px;margin-top:34px;color:#1e4f8d}li{margin:9px 0}textarea{width:100%;box-sizing:border-box;font:12px/1.6 monospace;min-height:330px}pre{white-space:pre-wrap;background:#eef3fa;padding:16px;border-radius:8px;overflow-wrap:anywhere}a{color:#1457a8}.note{background:#fff5dc;border-left:4px solid #d49b20;padding:12px}button{padding:10px 18px;margin:8px 0;border:1px solid #9aacc4;border-radius:8px;background:white;color:#163962;font:inherit}</style><main><h1>QR（ID）でデータ共有</h1><p>見積書・請求書 作成管理 1.8.8 ／ 2026年12月22日</p><p class="note">管理者がQRを発行し、参加者は名前だけで参加します。初回承認後は同じ端末で自動ログインし、管理者が登録を削除するまで継続します。</p><h2>Firebase設定（公開済み）</h2><p>認証設定は2026年12月21日に設定済みです。1.8.8は、承認済み入力者による共有案件の請求書発行に対応する同梱ルールを使用します。本文・承認・担当者・削除・共有切替の変更権限は管理者と登録者本人に限定します。以下は再確認用です。FirebaseコンソールのAuthentication → ログイン方法で「メール／パスワード」「匿名」を有効にします。匿名の「自動クリーンアップ」はオフにします。Realtime Database → ルールに、このページ下のルールを貼り付けて公開します。設定済みの場合は繰り返す必要はありません。</p><h2>管理者</h2><ol><li>「その他の操作」→「管理者の登録・ログイン」を開きます。</li><li>管理者の名前・メールアドレス・アプリ用パスワード（8文字以上）を入力し、「登録して共有を開始」を押します。共有グループは自動で作成します。登録済みの管理者は「ログイン」を使用します。</li><li>「参加用QR（ID）を発行」を押します。QRを参加者へ見せるか、「QR画像を保存」で画像を渡します。</li><li>参加者から申請が来たら、名前とIDを確認し「承認する」を押します。</li></ol><h2>参加者</h2><ol><li>自分のアプリの「利用者登録」→「QRで参加する」を開きます。</li><li>「カメラで読み取る」でQRを読むか、「QR画像を選択」で受け取ったQR画像を選びます。</li><li>自分の名前を入力し、「この名前で参加する」を押します。</li><li>管理者が承認すると共有を開始します。次回から同じ端末で自動ログインします。</li></ol><p>参加者はメールアドレス・パスワード・共有グループコードを入力しません。</p><h2>無効なQRの削除</h2><p>管理者の「発行したQR（ID）」を開き、無効・期限切れQRの「QRを削除」を押して確認します。登録済みの利用者と書類は残ります。mitsumori-tsukasa では管理者用QR削除ルールを公開済みです。別環境では同梱ルールを公開してください。</p><h2>利用者の管理</h2><p>登録後の有効期限はありません。管理者が「登録を削除」を押すと、そのIDの今後の共有利用を停止します。共有済み書類は残り、管理者が管理します。削除済み一覧の「登録を戻す」で復旧できます。</p><p>未登録の招待QRは1回限り・7日間有効です。不要になったQRは「発行したQR（ID）」から無効にできます。登録済みの利用者にはQRの有効期限は影響しません。</p><h2>保存・重複整理・発行ロック</h2><p>宛名未入力の書類は一覧やPDFへ保存しません。PDFバックアップ読込後の画面で重複候補の不要な書類を選び、削除・除外できます。保存済み書類を削除すると同じ作業中データも消去します。すでに出力したPDFファイルは残ります。</p><p>一覧で承認・請求書発行をチェックし、絞り込めます。発行済みの請求書は変更と削除をロックし、チェックを外す際に確認を表示します。解除後に変更できます。書類種別を「見積書」にしてアプリ内に保存すると、元の番号・宛名・明細を保って同じ書類が見積書へ戻ります。</p><h2>書類の共有</h2><p>書類をアプリ内に保存し、一覧の「共有する」を押します。変更・削除・発行済み状態の変更は管理者と登録者本人が行えます。協力会社の原本と端末の設定は共有しません。</p><h2>PWAとWindows</h2><p>HTML・Windows・PWA版のQRはいずれもHTTPSの公開アプリを開きます。標準カメラから名前だけで参加できます。QR表示画面でリンク先の公開URLを確認・変更できます。公開先にもこの版を配置し、以前のQRは新しく発行し直してください。</p><p>カメラが使えない端末でもQR画像を選択して参加できます。参加時と初回承認はインターネット接続が必要です。</p><h2>担当者・共有切替</h2><p>新規書類の作成担当者は登録名を自動表示し、管理者だけが変更できます。書類一覧の「共有する」をオン・オフで切り替えます。オフでは登録者の端末に書類を残し、ほかの人の共有一覧から外し、Firebaseの本文を消します。通信できない端末には再接続後に反映します。全端末を1.8.8以降へ更新してください。</p><h2>表示・協力会社</h2><p>担当者名は見積書・請求書PDFの下部に表示します。タイトル横で「アプリ管理者」「入力用」を確認できます。入力用には「データ共有」を表示せず、「その他の操作」→「利用者情報」を使用します。</p><p>協力会社の原本は端末・USBのフォルダーに保存し、アプリには登録情報だけを残します。旧版原本は「媒体へ移して容量削減」で安全に移します。登録情報のPDFと原本ファイルは別々に保管してください。その他の操作はメニュー内でスクロールでき、右下にも終了ボタンがあります。</p><h2>端末と保存</h2><p>利用者IDは端末内の認証情報に記憶します。端末の保存データを消すと再登録が必要です。登録の削除は今後の共有利用を止める機能で、保存済みのPDFや端末内データの回収は行いません。</p><p>操作バーより下をスクロールして作業します。「アプリを終了」ではPDFバックアップを確認します。</p><h2>管理用の権限ルール</h2><p>接続先はmitsumori-tsukasaです。匿名認証とQR用の共有ルールを使用します。ルールは同梱のdatabase.rules.jsonと同じ内容です。</p><button onclick="copyRules()">ルールをコピー</button><span id="copy-status" role="status"></span><textarea id="rules" readonly aria-label="Realtime Databaseルール">{
+  &quot;rules&quot;: {
+    &quot;.read&quot;: false,
+    &quot;.write&quot;: false,
+    &quot;estimateInvoice&quot;: {
+      &quot;v1&quot;: {
+        &quot;teams&quot;: {
+          &quot;$teamId&quot;: {
+            &quot;.write&quot;: &quot;auth != null &amp;&amp; !data.exists() &amp;&amp; newData.child(&#x27;meta&#x27;).child(&#x27;ownerUid&#x27;).val() === auth.uid &amp;&amp; newData.child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27; &amp;&amp; newData.child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27; &amp;&amp; auth.token.email != null&quot;,
+            &quot;.validate&quot;: &quot;newData.hasChildren([&#x27;meta&#x27;,&#x27;members&#x27;]) &amp;&amp; (data.exists() || !newData.child(&#x27;records&#x27;).exists()) &amp;&amp; (data.exists() || !newData.child(&#x27;invites&#x27;).exists())&quot;,
+            &quot;meta&quot;: {
+              &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;&quot;,
+              &quot;.write&quot;: &quot;auth != null &amp;&amp; auth.uid === root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;meta&#x27;).child(&#x27;ownerUid&#x27;).val()&quot;,
+              &quot;.validate&quot;: &quot;newData.hasChildren([&#x27;ownerUid&#x27;,&#x27;name&#x27;,&#x27;createdAt&#x27;])&quot;,
+              &quot;ownerUid&quot;: {
+                &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; (data.exists() ? newData.val() === data.val() : newData.val() === auth.uid)&quot;
+              },
+              &quot;name&quot;: {
+                &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 100&quot;
+              },
+              &quot;createdAt&quot;: {
+                &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; (!data.exists() || newData.val() === data.val())&quot;
+              },
+              &quot;$other&quot;: {
+                &quot;.validate&quot;: &quot;false&quot;
+              }
+            },
+            &quot;members&quot;: {
+              &quot;.read&quot;: &quot;(auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;&quot;,
+              &quot;$uid&quot;: {
+                &quot;.read&quot;: &quot;auth != null &amp;&amp; (auth.uid === $uid || ((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;))&quot;,
+                &quot;.write&quot;: &quot;auth != null &amp;&amp; $uid !== root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;meta&#x27;).child(&#x27;ownerUid&#x27;).val() &amp;&amp; ((newData.exists() &amp;&amp; (((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) &amp;&amp; data.child(&#x27;status&#x27;).val() !== &#x27;removed&#x27; || (!data.exists() &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;meta&#x27;).exists() &amp;&amp; auth.uid === $uid &amp;&amp; newData.child(&#x27;role&#x27;).val() === &#x27;member&#x27; &amp;&amp; newData.child(&#x27;status&#x27;).val() === &#x27;pending&#x27; &amp;&amp; ((newData.child(&#x27;inviteId&#x27;).isString() &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;invites&#x27;).child(newData.child(&#x27;inviteId&#x27;).val()).child(&#x27;claimedByUid&#x27;).val() === auth.uid &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;invites&#x27;).child(newData.child(&#x27;inviteId&#x27;).val()).child(&#x27;revoked&#x27;).val() === false &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;invites&#x27;).child(newData.child(&#x27;inviteId&#x27;).val()).child(&#x27;expiresAt&#x27;).val() &gt; now &amp;&amp; (!data.exists() || newData.child(&#x27;inviteId&#x27;).val() !== data.child(&#x27;inviteId&#x27;).val())) || (auth.token.email != null &amp;&amp; !data.exists() &amp;&amp; !newData.child(&#x27;inviteId&#x27;).exists()))))) || (!newData.exists() &amp;&amp; ((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) &amp;&amp; data.child(&#x27;status&#x27;).val() === &#x27;removed&#x27; &amp;&amp; (!data.child(&#x27;inviteId&#x27;).exists() || !newData.parent().parent().child(&#x27;invites&#x27;).child(data.child(&#x27;inviteId&#x27;).val()).exists()))) || (auth != null &amp;&amp; $uid === root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;meta&#x27;).child(&#x27;ownerUid&#x27;).val() &amp;&amp; ((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) &amp;&amp; newData.child(&#x27;role&#x27;).val() === &#x27;admin&#x27; &amp;&amp; newData.child(&#x27;status&#x27;).val() === &#x27;active&#x27;)&quot;,
+                &quot;.validate&quot;: &quot;newData.hasChildren([&#x27;name&#x27;,&#x27;email&#x27;,&#x27;role&#x27;,&#x27;status&#x27;,&#x27;createdAt&#x27;])&quot;,
+                &quot;name&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 80&quot;
+                },
+                &quot;email&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &lt;= 254&quot;
+                },
+                &quot;role&quot;: {
+                  &quot;.validate&quot;: &quot;newData.val() === &#x27;admin&#x27; || newData.val() === &#x27;member&#x27;&quot;
+                },
+                &quot;status&quot;: {
+                  &quot;.validate&quot;: &quot;newData.val() === &#x27;active&#x27; || newData.val() === &#x27;pending&#x27; || newData.val() === &#x27;blocked&#x27; || newData.val() === &#x27;removed&#x27;&quot;
+                },
+                &quot;createdAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; (!data.exists() || newData.val() === data.val())&quot;
+                },
+                &quot;$other&quot;: {
+                  &quot;.validate&quot;: &quot;false&quot;
+                },
+                &quot;inviteId&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().matches(/^[A-Za-z0-9_-]{32,100}$/) &amp;&amp; (!data.exists() || data.parent().child(&#x27;status&#x27;).val() === &#x27;removed&#x27; || newData.val() === data.val())&quot;
+                }
+              }
+            },
+            &quot;records&quot;: {
+              &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;&quot;,
+              &quot;$recordId&quot;: {
+                &quot;.write&quot;: &quot;(auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; newData.exists() &amp;&amp; $recordId.matches(/^[A-Za-z0-9_-]{1,100}$/) &amp;&amp; (data.exists() ? (((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) || data.child(&#x27;ownerUid&#x27;).val() === auth.uid || (data.exists() &amp;&amp; data.child(&#x27;deleted&#x27;).val() === false &amp;&amp; data.child(&#x27;sharingOff&#x27;).val() !== true &amp;&amp; (newData.child(&#x27;schemaVersion&#x27;).val() === data.child(&#x27;schemaVersion&#x27;).val() &amp;&amp; newData.child(&#x27;ownerUid&#x27;).val() === data.child(&#x27;ownerUid&#x27;).val() &amp;&amp; newData.child(&#x27;createdAt&#x27;).val() === data.child(&#x27;createdAt&#x27;).val() &amp;&amp; newData.child(&#x27;deleted&#x27;).val() === data.child(&#x27;deleted&#x27;).val() &amp;&amp; newData.child(&#x27;sharingOff&#x27;).val() === data.child(&#x27;sharingOff&#x27;).val() &amp;&amp; newData.child(&#x27;dataJSON&#x27;).val() === data.child(&#x27;dataJSON&#x27;).val() &amp;&amp; newData.child(&#x27;preparedBy&#x27;).val() === data.child(&#x27;preparedBy&#x27;).val() &amp;&amp; newData.child(&#x27;preparedByUid&#x27;).val() === data.child(&#x27;preparedByUid&#x27;).val()) &amp;&amp; ((data.child(&#x27;documentApproved&#x27;).exists() ? newData.child(&#x27;documentApproved&#x27;).val() === data.child(&#x27;documentApproved&#x27;).val() &amp;&amp; newData.child(&#x27;documentApprovedChangedAt&#x27;).val() === data.child(&#x27;documentApprovedChangedAt&#x27;).val() : newData.child(&#x27;documentApproved&#x27;).val() === false &amp;&amp; newData.child(&#x27;documentApprovedChangedAt&#x27;).val() === 0)) &amp;&amp; newData.child(&#x27;updatedByName&#x27;).val() === root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;name&#x27;).val() &amp;&amp; newData.child(&#x27;invoiceView&#x27;).val() === true &amp;&amp; (data.child(&#x27;invoiceView&#x27;).val() === true ? newData.child(&#x27;invoiceConvertedAt&#x27;).val() === data.child(&#x27;invoiceConvertedAt&#x27;).val() : newData.child(&#x27;invoiceConvertedAt&#x27;).val() === now) &amp;&amp; (newData.child(&#x27;invoiceIssued&#x27;).val() === data.child(&#x27;invoiceIssued&#x27;).val() ? newData.child(&#x27;invoiceIssuedChangedAt&#x27;).val() === data.child(&#x27;invoiceIssuedChangedAt&#x27;).val() : newData.child(&#x27;invoiceIssuedChangedAt&#x27;).val() === now))) : newData.child(&#x27;ownerUid&#x27;).val() === auth.uid)&quot;,
+                &quot;.validate&quot;: &quot;newData.hasChildren([&#x27;schemaVersion&#x27;,&#x27;ownerUid&#x27;,&#x27;createdAt&#x27;,&#x27;updatedAt&#x27;,&#x27;updatedByUid&#x27;,&#x27;updatedByName&#x27;,&#x27;revision&#x27;,&#x27;deleted&#x27;,&#x27;dataJSON&#x27;]) &amp;&amp; (data.exists() ? (newData.child(&#x27;revision&#x27;).val() === data.child(&#x27;revision&#x27;).val() + 1 &amp;&amp; newData.child(&#x27;ownerUid&#x27;).val() === data.child(&#x27;ownerUid&#x27;).val() &amp;&amp; newData.child(&#x27;createdAt&#x27;).val() === data.child(&#x27;createdAt&#x27;).val() &amp;&amp; (data.child(&#x27;deleted&#x27;).val() !== true || newData.child(&#x27;deleted&#x27;).val() === true)) : (newData.child(&#x27;revision&#x27;).val() === 1 &amp;&amp; newData.child(&#x27;deleted&#x27;).val() !== true)) &amp;&amp; (!newData.child(&#x27;invoiceIssued&#x27;).exists() || newData.hasChildren([&#x27;documentApproved&#x27;,&#x27;documentApprovedChangedAt&#x27;,&#x27;invoiceIssuedChangedAt&#x27;])) &amp;&amp; (data.child(&#x27;invoiceIssued&#x27;).val() !== true || (newData.child(&#x27;sharingOff&#x27;).val() === true &amp;&amp; newData.child(&#x27;deleted&#x27;).val() === false &amp;&amp; newData.child(&#x27;dataJSON&#x27;).val() === &#x27;&#x27; &amp;&amp; (newData.child(&#x27;invoiceIssued&#x27;).val() === data.child(&#x27;invoiceIssued&#x27;).val() &amp;&amp; newData.child(&#x27;invoiceIssuedChangedAt&#x27;).val() === data.child(&#x27;invoiceIssuedChangedAt&#x27;).val() &amp;&amp; newData.child(&#x27;documentApproved&#x27;).val() === data.child(&#x27;documentApproved&#x27;).val() &amp;&amp; newData.child(&#x27;documentApprovedChangedAt&#x27;).val() === data.child(&#x27;documentApprovedChangedAt&#x27;).val())) || (data.child(&#x27;sharingOff&#x27;).val() === true &amp;&amp; newData.child(&#x27;sharingOff&#x27;).val() === false &amp;&amp; newData.child(&#x27;deleted&#x27;).val() === false &amp;&amp; (newData.child(&#x27;invoiceIssued&#x27;).val() === data.child(&#x27;invoiceIssued&#x27;).val() &amp;&amp; newData.child(&#x27;invoiceIssuedChangedAt&#x27;).val() === data.child(&#x27;invoiceIssuedChangedAt&#x27;).val() &amp;&amp; newData.child(&#x27;documentApproved&#x27;).val() === data.child(&#x27;documentApproved&#x27;).val() &amp;&amp; newData.child(&#x27;documentApprovedChangedAt&#x27;).val() === data.child(&#x27;documentApprovedChangedAt&#x27;).val())) || (newData.child(&#x27;invoiceIssued&#x27;).val() === false &amp;&amp; newData.child(&#x27;deleted&#x27;).val() === false &amp;&amp; newData.child(&#x27;dataJSON&#x27;).val() === data.child(&#x27;dataJSON&#x27;).val() &amp;&amp; newData.child(&#x27;documentApproved&#x27;).val() === data.child(&#x27;documentApproved&#x27;).val() &amp;&amp; newData.child(&#x27;documentApprovedChangedAt&#x27;).val() === data.child(&#x27;documentApprovedChangedAt&#x27;).val())) &amp;&amp; (data.child(&#x27;sharingOff&#x27;).val() !== true || newData.child(&#x27;sharingOff&#x27;).isBoolean()) &amp;&amp; ((data.exists() &amp;&amp; !data.child(&#x27;preparedBy&#x27;).exists() &amp;&amp; !newData.child(&#x27;preparedBy&#x27;).exists() &amp;&amp; !newData.child(&#x27;preparedByUid&#x27;).exists()) || (newData.hasChildren([&#x27;preparedBy&#x27;,&#x27;preparedByUid&#x27;]) &amp;&amp; (((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) || (data.child(&#x27;preparedBy&#x27;).exists() ? newData.child(&#x27;preparedBy&#x27;).val() === data.child(&#x27;preparedBy&#x27;).val() : newData.child(&#x27;preparedBy&#x27;).val() === root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;name&#x27;).val())))) &amp;&amp; (data.child(&#x27;invoiceIssued&#x27;).val() !== true || !data.child(&#x27;preparedBy&#x27;).exists() || newData.child(&#x27;preparedBy&#x27;).val() === data.child(&#x27;preparedBy&#x27;).val()) &amp;&amp; (newData.child(&#x27;invoiceView&#x27;).exists() === newData.child(&#x27;invoiceConvertedAt&#x27;).exists())&quot;,
+                &quot;schemaVersion&quot;: {
+                  &quot;.validate&quot;: &quot;newData.val() === 1&quot;
+                },
+                &quot;ownerUid&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 128&quot;
+                },
+                &quot;createdAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber()&quot;
+                },
+                &quot;updatedAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; newData.val() === now&quot;
+                },
+                &quot;updatedByUid&quot;: {
+                  &quot;.validate&quot;: &quot;newData.val() === auth.uid&quot;
+                },
+                &quot;updatedByName&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 80&quot;
+                },
+                &quot;revision&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; newData.val() &gt;= 1&quot;
+                },
+                &quot;deleted&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean()&quot;
+                },
+                &quot;dataJSON&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &lt;= 4000000 &amp;&amp; (newData.parent().child(&#x27;deleted&#x27;).val() === true || newData.parent().child(&#x27;sharingOff&#x27;).val() === true ? newData.val() === &#x27;&#x27; : newData.val().length &gt; 2)&quot;
+                },
+                &quot;$other&quot;: {
+                  &quot;.validate&quot;: &quot;false&quot;
+                },
+                &quot;sharingOff&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean() &amp;&amp; (newData.val() !== true || (data.parent().exists() &amp;&amp; newData.parent().child(&#x27;deleted&#x27;).val() === false &amp;&amp; newData.parent().child(&#x27;dataJSON&#x27;).val() === &#x27;&#x27;))&quot;
+                },
+                &quot;preparedBy&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 80&quot;
+                },
+                &quot;preparedByUid&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val() === newData.parent().child(&#x27;ownerUid&#x27;).val()&quot;
+                },
+                &quot;invoiceIssued&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean()&quot;
+                },
+                &quot;documentApproved&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean()&quot;
+                },
+                &quot;invoiceIssuedChangedAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; newData.val() &gt;= 0&quot;
+                },
+                &quot;documentApprovedChangedAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; newData.val() &gt;= 0&quot;
+                },
+                &quot;invoiceView&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean()&quot;
+                },
+                &quot;invoiceConvertedAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; newData.val() &gt; 0 &amp;&amp; newData.val() &lt;= now&quot;
+                }
+              }
+            },
+            &quot;$other&quot;: {
+              &quot;.validate&quot;: &quot;false&quot;
+            },
+            &quot;invites&quot;: {
+              &quot;.read&quot;: &quot;(auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;&quot;,
+              &quot;$inviteId&quot;: {
+                &quot;.read&quot;: &quot;auth != null &amp;&amp; (((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) || data.child(&#x27;claimedByUid&#x27;).val() === auth.uid || (data.exists() &amp;&amp; data.child(&#x27;revoked&#x27;).val() === false &amp;&amp; data.child(&#x27;expiresAt&#x27;).val() &gt; now &amp;&amp; !data.child(&#x27;claimedByUid&#x27;).exists()))&quot;,
+                &quot;.write&quot;: &quot;auth != null &amp;&amp; $inviteId.matches(/^[A-Za-z0-9_-]{32,100}$/) &amp;&amp; ((newData.exists() &amp;&amp; (((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) || ((data.exists() &amp;&amp; data.child(&#x27;revoked&#x27;).val() === false &amp;&amp; data.child(&#x27;expiresAt&#x27;).val() &gt; now &amp;&amp; !data.child(&#x27;claimedByUid&#x27;).exists()) &amp;&amp; newData.child(&#x27;claimedByUid&#x27;).val() === auth.uid &amp;&amp; newData.child(&#x27;claimedAt&#x27;).val() === now &amp;&amp; newData.child(&#x27;revoked&#x27;).val() === false &amp;&amp; newData.child(&#x27;createdByUid&#x27;).val() === data.child(&#x27;createdByUid&#x27;).val()))) || (!newData.exists() &amp;&amp; ((auth != null &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;status&#x27;).val() === &#x27;active&#x27;) &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(auth.uid).child(&#x27;role&#x27;).val() === &#x27;admin&#x27;) &amp;&amp; ((data.exists() &amp;&amp; (data.child(&#x27;revoked&#x27;).val() === true || data.child(&#x27;expiresAt&#x27;).val() &lt;= now)) || (data.child(&#x27;claimedByUid&#x27;).exists() &amp;&amp; root.child(&#x27;estimateInvoice&#x27;).child(&#x27;v1&#x27;).child(&#x27;teams&#x27;).child($teamId).child(&#x27;members&#x27;).child(data.child(&#x27;claimedByUid&#x27;).val()).child(&#x27;status&#x27;).val() === &#x27;removed&#x27;))))&quot;,
+                &quot;.validate&quot;: &quot;newData.hasChildren([&#x27;createdAt&#x27;,&#x27;createdByUid&#x27;,&#x27;teamName&#x27;,&#x27;expiresAt&#x27;,&#x27;revoked&#x27;]) &amp;&amp; (data.exists() ? (newData.child(&#x27;createdAt&#x27;).val() === data.child(&#x27;createdAt&#x27;).val() &amp;&amp; newData.child(&#x27;createdByUid&#x27;).val() === data.child(&#x27;createdByUid&#x27;).val() &amp;&amp; newData.child(&#x27;teamName&#x27;).val() === data.child(&#x27;teamName&#x27;).val() &amp;&amp; newData.child(&#x27;expiresAt&#x27;).val() === data.child(&#x27;expiresAt&#x27;).val() &amp;&amp; (data.child(&#x27;revoked&#x27;).val() !== true || newData.child(&#x27;revoked&#x27;).val() === true) &amp;&amp; (data.child(&#x27;claimedByUid&#x27;).exists() ? (newData.child(&#x27;claimedByUid&#x27;).val() === data.child(&#x27;claimedByUid&#x27;).val() &amp;&amp; newData.child(&#x27;claimedAt&#x27;).val() === data.child(&#x27;claimedAt&#x27;).val()) : true)) : (newData.child(&#x27;createdByUid&#x27;).val() === auth.uid &amp;&amp; newData.child(&#x27;createdAt&#x27;).val() === now &amp;&amp; newData.child(&#x27;revoked&#x27;).val() === false &amp;&amp; !newData.child(&#x27;claimedByUid&#x27;).exists() &amp;&amp; !newData.child(&#x27;claimedAt&#x27;).exists())) &amp;&amp; (newData.child(&#x27;claimedByUid&#x27;).exists() === newData.child(&#x27;claimedAt&#x27;).exists())&quot;,
+                &quot;createdAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber()&quot;
+                },
+                &quot;createdByUid&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 128&quot;
+                },
+                &quot;teamName&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 100&quot;
+                },
+                &quot;expiresAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber() &amp;&amp; (data.exists() || (newData.val() &gt; now &amp;&amp; newData.val() &lt;= now + 604860000))&quot;
+                },
+                &quot;revoked&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isBoolean()&quot;
+                },
+                &quot;claimedByUid&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isString() &amp;&amp; newData.val().length &gt; 0 &amp;&amp; newData.val().length &lt;= 128&quot;
+                },
+                &quot;claimedAt&quot;: {
+                  &quot;.validate&quot;: &quot;newData.isNumber()&quot;
+                },
+                &quot;$other&quot;: {
+                  &quot;.validate&quot;: &quot;false&quot;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+</textarea></main><script>async function copyRules(){const t=document.getElementById("rules");try{await navigator.clipboard.writeText(t.value);document.getElementById("copy-status").textContent="コピーしました"}catch{t.focus();t.select();document.getElementById("copy-status").textContent="選択した内容をCtrl+Cでコピーしてください"}}</script></html>
