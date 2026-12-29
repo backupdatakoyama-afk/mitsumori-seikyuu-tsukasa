@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="2.0.1">
+<meta name="application-version" content="2.0.2">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'self' blob: data:; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -724,7 +724,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
         <div class="app-panel"><h2 id="decision-title"></h2><p id="decision-message" class="whitespace-pre-wrap"></p><div id="decision-actions" class="app-actions"></div></div>
     </div>
     <div id="pdf-result-modal" class="app-overlay no-print hidden" role="dialog" aria-modal="true">
-        <div class="app-panel"><h2>PDFの確認・印刷</h2><p id="pdf-result-name"></p><p>PDFをアプリ内で表示できます。表示できない端末では、PDFを端末へ保存して開いてください。</p><div class="app-actions"><button id="pdf-result-open" onclick="viewSavedPDF()">アプリ内でPDFを表示・印刷</button><button onclick="downloadSavedPDF()">PDFを端末へ保存</button><button onclick="closePDFResult()">閉じる</button></div></div>
+        <div class="app-panel"><h2>PDFの確認・印刷</h2><p id="pdf-result-name"></p><p>PDFをアプリ内で表示できます。表示できない端末では、保存先を選んでPDF保存して開いてください。</p><div class="app-actions"><button id="pdf-result-open" onclick="viewSavedPDF()">アプリ内でPDFを表示・印刷</button><button onclick="downloadSavedPDF()">保存先を選んでPDF保存</button><button onclick="closePDFResult()">閉じる</button></div></div>
     </div>
     <div id="backup-import-modal" class="app-overlay no-print hidden" role="dialog" aria-modal="true" aria-labelledby="backup-import-title">
         <div class="app-panel"><h2 id="backup-import-title">全データバックアップ読込</h2>
@@ -1554,7 +1554,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         async function runFileOperation(action){
             if(fileBusy){showToast('別のファイル処理が進行中です','info');return false;}
             fileBusy=true;updateAccessControls();
-            try{return await action();}catch(error){console.error(error);showToast(error.message || 'ファイル操作に失敗しました','error');return false;}
+            try{return await action();}catch(error){if(window.PDFSave?.isCanceled(error)){showToast('保存をキャンセルしました。','info');return false;}console.error(error);showToast(error.message || 'ファイル操作に失敗しました','error');return false;}
             finally{fileBusy=false;updateAccessControls();}
         }
         async function readOptional(directory,name){try{return await (await directory.getFileHandle(name)).getFile();}catch(error){if(error.name==='NotFoundError')return null;throw error;}}
@@ -1687,7 +1687,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             downloadBlob(blob,name);
             return await askDecision('ファイル保存の確認',`「${name}」の書き出しを開始しました。端末のファイル画面で保存が完了したことを確認してください。`,[['saved','保存できました'],['cancel','保存できていません']])==='saved';
         }
-        async function downloadBlob(blob,name){if(window.NativeHost){try{return await NativeHost.saveBlob(blob,name);}catch(error){showToast(error.message,"error");return false;}}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+        async function downloadBlob(blob,name){if(/[.]pdf$/i.test(name)&&window.PDFSave){const result=await PDFSave.saveBlob(blob,name);return result;}if(window.NativeHost){try{return await NativeHost.saveBlob(blob,name);}catch(error){showToast(error.message,"error");return false;}}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
         async function persistEstimateDatabase(records){
             if(!workspace.ready)throw new Error('保存先が未指定です');
             if(workspace.mode==='folders'){
@@ -4015,7 +4015,8 @@ window.PDFFieldText = (() => {
   // A PDF prepared for email contains only that estimate. Backups include the list.
   renderEstimatePDF=async raw=>{const payload=payloadFor(raw,raw.id||currentDocId,false);return codec.embed(await rawRenderer(payload.draft),payload);};
   async function saveBytes(bytes,name,type='application/pdf'){
-    if(native){const result=await call('downloadSave',{name,data:await NativeHost.encode(bytes)});return result.name;}
+    if(type==='application/pdf'){const result=await PDFSave.saveBlob(new Blob([bytes],{type}),name);return result.name;}
+    if(native){const result=await call('downloadSave',{name,data:await NativeHost.encode(bytes)});if(result?.canceled)throw new DOMException('保存をキャンセルしました。','AbortError');return result.name;}
     const result=await downloadBlob(new Blob([bytes],{type}),name);if(result===false)throw Error('ダウンロードを開始できませんでした');return name;
   }
   async function prepare(raw=collectFormData(),id=currentDocId,all=true){
@@ -4037,8 +4038,8 @@ window.PDFFieldText = (() => {
       const savedName=await saveBytes(prepared.bytes,name);
       const output={id:savedName,pdfName:savedName,createdAt:Date.now(),fingerprint,estimateId:prepared.payload.activeId||'',estNo:record.estNo||''};
       workspace.files.set(savedName,prepared.bytes);workspace.outputs=[output,...workspace.outputs.filter(row=>row.pdfName!==savedName)];
-      await rememberSave(fingerprint,savedName);renderArchiveList();
-      return {name:savedName,record};
+      await rememberSave(fingerprint,savedName);if(native)await refreshArchive();else renderArchiveList();
+      return {name:savedName,record,saved:PDFSave.lastResult()?.saved===true,locationLabel:PDFSave.lastResult()?.locationLabel||''};
     });
   }
   let pendingPDF=null,savingPDF=false;
@@ -4047,7 +4048,7 @@ window.PDFFieldText = (() => {
     const status=$('pdf-action-status');if(status)status.textContent=message;
     for(const id of ['pdf-result-save','pdf-result-open','pdf-result-close'])if($(id))$(id).disabled=busy;
   }
-  showPDFResult=(bytes,name)=>{originalShowPDFResult(bytes,name);pdfActionState('操作を選んでください。「PDFを端末へ保存」を押すまで保存しません。');};
+  showPDFResult=(bytes,name)=>{originalShowPDFResult(bytes,name);pdfActionState('操作を選んでください。「保存先を選んでPDF保存」を押すまで保存しません。');};
   window.exportEstimatePDF=async(raw=collectFormData(),estimateId=currentDocId,showResult=true,all=false)=>{
     if(pendingPDF)return pendingPDF.promise;
     if(fileBusy||exitConfirmed||savingPDF)return null;
@@ -4084,12 +4085,12 @@ window.PDFFieldText = (() => {
           backupNeedsSave=!staged.all;
           workspace.files.set(savedName,bytes);workspace.outputs=[output,...workspace.outputs.filter(row=>row.pdfName!==savedName)];renderDatabaseList();renderArchiveList();sync();updateDirtyStatus();
         }
-        await rememberSave(fingerprint,savedName);pdfResultName=savedName;$('pdf-result-name').textContent=savedName;return output;
+        if(native)await refreshArchive();await rememberSave(fingerprint,savedName);pdfResultName=savedName;$('pdf-result-name').textContent=savedName;return output;
       });
-      if(!saved){pdfActionState('保存できませんでした。入力と一覧は保持しています。もう一度保存するか、閉じて戻ってください。');return false;}
-      pdfActionState(native?'PDFを端末に保存しました。':'PDFのダウンロードを開始しました。端末のダウンロード一覧で確認できます。');showToast(native?'PDFを端末に保存しました':'PDFのダウンロードを開始しました','success');
+      if(!saved){pdfActionState(PDFSave.lastResult()?.canceled?'保存をキャンセルしました。もう一度保存先を選ぶか、閉じて戻れます。':'保存できませんでした。入力と一覧は保持しています。もう一度保存するか、閉じて戻ってください。');return false;}
+      const savedDirectly=native||PDFSave.lastResult()?.saved===true;pdfActionState(savedDirectly?'指定した保存先にPDFを保存しました。':'PDFのダウンロードを開始しました。端末のダウンロード画面で保存先を確認してください。');showToast(savedDirectly?'指定した保存先にPDFを保存しました':'PDFのダウンロードを開始しました','success');
       if(staged&&pendingPDF===staged){pendingPDF=null;staged.resolve(saved);if(staged.closeAfterSave)$('pdf-result-modal').classList.add('hidden');}return true;
-    }catch(error){pdfActionState('保存できませんでした。入力は保持しています。'+error.message);showToast(error.message,'error');return false;}
+    }catch(error){if(window.PDFSave?.isCanceled(error)){pdfActionState('保存をキャンセルしました。もう一度保存先を選ぶか、閉じて戻れます。');return false;}pdfActionState('保存できませんでした。入力は保持しています。'+error.message);showToast(error.message,'error');return false;}
     finally{savingPDF=false;}
   };
   window.closePDFResult=()=>{if(fileBusy||savingPDF)return;$('pdf-result-modal').classList.add('hidden');if(pendingPDF){const staged=pendingPDF;pendingPDF=null;staged.resolve(null);}};
@@ -4126,16 +4127,16 @@ window.PDFFieldText = (() => {
     try{const chosen=await call('pickPDF');if(chosen)return applyPDF(new File([NativeHost.decode(chosen.data)],chosen.name,{type:'application/pdf'}));}catch(error){showToast(error.message,'error');}
   };
   window.renderArchiveList=()=>{
-    const list=$('archive-list');list.replaceChildren();if(!workspace.outputs.length){list.textContent=native?'ダウンロードに作成したPDFはまだありません。':'この起動中に作成したPDFを表示します。以前のPDFは「PDF読込」で開いてください。';return;}
-    for(const row of workspace.outputs){const card=document.createElement('div');card.className='archive-card';const title=document.createElement('strong');title.textContent=row.pdfName;card.append(title);const actions=document.createElement('div');actions.className='app-actions';for(const [label,action]of [['PDFを開く',()=>openArchivePDF(row.id)],['削除',()=>deleteArchivePDF(row.id)]]){const b=document.createElement('button');b.textContent=label;b.disabled=label==='削除'&&(isReadOnly||fileBusy);b.onclick=action;actions.append(b);}card.append(actions);list.append(card);}
+    const list=$('archive-list');list.replaceChildren();if(!workspace.outputs.length){list.textContent=native?'このアプリで保存したPDFはまだありません。':'この起動中に作成したPDFを表示します。以前のPDFは「PDF読込」で開いてください。';return;}
+    for(const row of workspace.outputs){const card=document.createElement('div');card.className='archive-card';const title=document.createElement('strong');title.textContent=row.pdfName;card.append(title);if(native&&row.locationLabel){const location=document.createElement('small');location.textContent='保存先：'+row.locationLabel;location.style.display='block';card.append(location);}const actions=document.createElement('div');actions.className='app-actions';for(const [label,action]of [['PDFを開く',()=>openArchivePDF(row.id)],['削除',()=>deleteArchivePDF(row.id)]]){const b=document.createElement('button');b.textContent=label;b.disabled=label==='削除'&&(isReadOnly||fileBusy);b.onclick=action;actions.append(b);}card.append(actions);list.append(card);}
   };
-  window.refreshArchive=async()=>{if(!native)return renderArchiveList();try{workspace.outputs=(await call('downloadList')).map(row=>({id:row.name,pdfName:row.name,createdAt:row.createdAt}));renderArchiveList();}catch(error){showToast('PDF一覧を読み込めません：'+error.message,'error');}};
-  window.openArchivePDF=async id=>{try{const row=workspace.outputs.find(x=>x.id===id);if(!row)return;let bytes=workspace.files.get(row.pdfName);if(!bytes&&native)bytes=NativeHost.decode((await call('downloadRead',{name:row.pdfName})).data);if(bytes)showPDFResult(bytes,row.pdfName);}catch(error){showToast(error.message,'error');}};
+  window.refreshArchive=async()=>{if(!native)return renderArchiveList();try{workspace.outputs=(await call('downloadList')).map(row=>({id:row.id||row.name,pdfName:row.name,createdAt:row.createdAt,locationLabel:row.locationLabel||''}));renderArchiveList();}catch(error){showToast('PDF一覧を読み込めません：'+error.message,'error');}};
+  window.openArchivePDF=async id=>{try{const row=workspace.outputs.find(x=>x.id===id);if(!row)return;let bytes=native?NativeHost.decode((await call('downloadRead',{id:row.id,name:row.pdfName})).data):workspace.files.get(row.pdfName);if(bytes)showPDFResult(bytes,row.pdfName);}catch(error){showToast(error.message,'error');}};
   window.deleteArchivePDF=async id=>{
     if(!requireEditing())return;const row=workspace.outputs.find(x=>x.id===id);if(!row)return;
-    const message=native?'ダウンロード内の「'+row.pdfName+'」を削除しますか？':'一覧から「'+row.pdfName+'」を削除しますか？端末内の実ファイルはダウンロード画面で削除してください。';
+    const message=native?'保存先「'+(row.locationLabel||'選択したフォルダー')+'」の「'+row.pdfName+'」を削除しますか？':'一覧から「'+row.pdfName+'」を削除しますか？端末内の実ファイルはダウンロード画面で削除してください。';
     if(await askDecision('PDFの削除',message,[['delete','削除する'],['cancel','戻る']])!=='delete')return;
-    await runFileOperation(async()=>{if(native)await call('downloadDelete',{name:row.pdfName});workspace.outputs=workspace.outputs.filter(x=>x.id!==id);workspace.files.delete(row.pdfName);renderArchiveList();});
+    await runFileOperation(async()=>{if(native)await call('downloadDelete',{id:row.id,name:row.pdfName});workspace.outputs=workspace.outputs.filter(x=>x.id!==id);workspace.files.delete(row.pdfName);renderArchiveList();});
   };
   window.confirmDeleteEstimate=async id=>{if(!requireEditing())return;if(await askDecision('見積一覧から削除','一覧から削除し、次のPDFバックアップに反映しますか？既存PDFは削除しません。',[['delete','削除する'],['cancel','戻る']])!=='delete')return;savedEstimates=savedEstimates.filter(x=>x.id!==id);if(currentDocId===id)currentDocId=null;forceUnsaved=true;renderDatabaseList();sync();};
   // Retain CSV compatibility without any destination configuration.
@@ -4365,7 +4366,7 @@ window.PDFFieldText = (() => {
   const result=$('pdf-result-modal');
   result.querySelector('h2').textContent='PDFの保存・印刷';
   const description=$('pdf-result-name').nextElementSibling;
-  description.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷へ進みます。開くだけではアプリから自動保存しません。PDFには見積一覧と再編集データも含まれます。';
+  description.textContent='「保存先を選んでPDF保存」で保存、「PDFを開く・印刷する」で表示・印刷へ進みます。開くだけではアプリから自動保存しません。PDFには見積一覧と再編集データも含まれます。';
   result.querySelector('button[onclick="downloadSavedPDF()"]').id='pdf-result-save';
   result.querySelector('button[onclick="closePDFResult()"]').id='pdf-result-close';
   const status=document.createElement('p');status.id='pdf-action-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');description.after(status);
@@ -4379,7 +4380,7 @@ window.PDFFieldText = (() => {
   const flowSave=document.querySelector('[data-flow="save"]');if(flowSave)flowSave.lastChild.textContent='保存・印刷';
   const previewText=document.querySelector('#view-preview .ui-preview-bar > div:first-child span');
   previewText.textContent='宛先・金額・明細を確認したら「保存・印刷へ」を押し、次の画面で操作を選んでください。';
-  document.querySelectorAll('#ui-guide .ui-guide-steps li').forEach(li=>{if(li.querySelector('strong')?.textContent==='PDFを保存'){li.querySelector('strong').textContent='保存・印刷の操作を選ぶ';li.querySelector('p').textContent='「保存・印刷へ」で操作画面が開きます。保存は「PDFを端末へ保存」、表示・印刷は「PDFを開く・印刷する」を押してください。操作画面を開くだけでは保存されません。PDFには見積一覧全体の再編集データが含まれます。終了前に保存してください。';}});
+  document.querySelectorAll('#ui-guide .ui-guide-steps li').forEach(li=>{if(li.querySelector('strong')?.textContent==='PDFを保存'){li.querySelector('strong').textContent='保存・印刷の操作を選ぶ';li.querySelector('p').textContent='「保存・印刷へ」で操作画面が開きます。保存は「保存先を選んでPDF保存」、表示・印刷は「PDFを開く・印刷する」を押してください。操作画面を開くだけでは保存されません。PDFには見積一覧全体の再編集データが含まれます。終了前に保存してください。';}});
   $('ui-guide').querySelectorAll('details p').forEach(p=>{if(p.textContent.includes('印刷はPDF保存後に'))p.textContent='「保存・印刷へ」→「PDFを開く・印刷する」で印刷画面に進みます。CSV保存・読込、閲覧モード、PDF一覧、終了は「その他の操作」にあります。パソコンではEnterで次の項目、Ctrl＋Sでアプリ内に保存できます。';});
   // A compact top button appears only after the page has been scrolled.
   const top=document.createElement('button');top.id='ui-scroll-top';top.type='button';top.className='no-print';top.hidden=true;top.setAttribute('aria-label','一番上に戻る');top.title='一番上に戻る';top.innerHTML='<span aria-hidden="true">↑</span><span>上へ</span>';document.body.append(top);
@@ -4404,7 +4405,7 @@ window.PDFFieldText = (() => {
   updateDirtyStatus=()=>{previousDirty();const needed=EstimateDataRules.needsBackup();backupNote.textContent=needed?'一覧に変更があります。全データバックアップ（PDF）で一覧全体を保存できます。':'個別PDFは1件を保存。全データバックアップ（PDF）は一覧全体と入力中の見積を保存します。';};
   const previousDelete=confirmDeleteEstimate;
   window.confirmDeleteEstimate=async id=>{const before=savedEstimates.length;await previousDelete(id);if(savedEstimates.length!==before)EstimateDataRules.markListChanged();updateDirtyStatus();};
-  $('pdf-result-name').nextElementSibling.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷に進みます。個別PDFは1件、全データバックアップPDFは一覧全体を含みます。保存名は「見積書_件名_保存日」です。';
+  $('pdf-result-name').nextElementSibling.textContent='「保存先を選んでPDF保存」で保存、「PDFを開く・印刷する」で表示・印刷に進みます。個別PDFは1件、全データバックアップPDFは一覧全体を含みます。保存名は「見積書_件名_保存日」です。';
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!$('decision-modal').classList.contains('hidden')&&$('decision-title').textContent==='同じ内容のPDFは保存操作済みです'){
       event.preventDefault();event.stopImmediatePropagation();$('decision-actions').firstElementChild?.click();
@@ -4412,7 +4413,7 @@ window.PDFFieldText = (() => {
   },{capture:true});
   const guide=$('ui-guide');
   for(const p of guide.querySelectorAll('p')){
-    if(p.textContent.includes('PDFには見積一覧全体'))p.textContent='「保存・印刷へ」→「PDFを端末へ保存」で現在の見積1件を保存します。一覧全体を保存するときは「その他の操作」または「見積一覧」の「全データバックアップ（PDF）」を選んでください。保存日がファイル名に入ります。同じ内容の再保存時には確認が表示されます。';
+    if(p.textContent.includes('PDFには見積一覧全体'))p.textContent='「保存・印刷へ」→「保存先を選んでPDF保存」で現在の見積1件を保存します。一覧全体を保存するときは「その他の操作」または「見積一覧」の「全データバックアップ（PDF）」を選んでください。保存日がファイル名に入ります。同じ内容の再保存時には確認が表示されます。';
     if(p.textContent.includes('PDFを読み込む')||p.textContent.includes('見積一覧と入力内容を復元'))p.textContent='「PDFを追加読込」で、このアプリで保存した個別PDFまたはバックアップPDFを選びます。既存の一覧と入力中の内容は残し、重複するデータを除いて追加します。同じ見積番号でも内容が異なれば別データとして追加します。通常のPDFからは見積データを読み込めません。';
   }
   window.addEventListener('DOMContentLoaded',()=>{updateDirtyStatus();});
@@ -4774,7 +4775,7 @@ window.PDFFieldText = (() => {
   async function storeOriginal(file,mime,fingerprint='',mustExport=false){
    const name=exportName({filename:file.name,mime}),base={filename:file.name.slice(0,250),mime,size:file.size,fingerprint,storageMode:'manual',fileRef:'',locationLabel:'端末・USBの原本（開くときに選択）'};
    if(window.NativeHost){const result=await NativeHost.saveSupplierBlob(file,name);if(result?.canceled)return null;if(!result?.fileRef)throw Error('保存先の参照情報を取得できません。アプリを更新してください。');return {...base,filename:result.name,fileRef:result.fileRef,storageMode:'native',locationLabel:result.locationLabel||'選択した媒体フォルダー'};}
-   if(window.showSaveFilePicker){let handle;try{handle=await showSaveFilePicker({suggestedName:name,types:[{description:'協力会社の見積書',accept:{[mime]:['.'+fileExtensions[mime]]}}]});}catch(e){if(e.name==='AbortError')return null;throw e;}const writer=await handle.createWritable();try{await writer.write(file);await writer.close();}catch(e){await writer.abort().catch(()=>{});throw e;}const saved=await handle.getFile();if(saved.size!==file.size||fingerprint&&await fingerprintFor(saved)!==fingerprint)throw Error('保存先の原本を確認できませんでした。');const id=makeId(),linked=await putLink(id,handle);return {...base,filename:handle.name,storageMode:linked?'browser':'manual',fileRef:linked?id:'',locationLabel:'選択した媒体フォルダー'};}
+   if(window.showSaveFilePicker){let handle;try{handle=mime==='application/pdf'&&window.PDFSave?await PDFSave.chooseFile(name,mime):await showSaveFilePicker({suggestedName:name,types:[{description:'協力会社の見積書',accept:{[mime]:['.'+fileExtensions[mime]]}}]});}catch(e){if(e.name==='AbortError')return null;throw e;}const writer=await handle.createWritable();try{await writer.write(file);await writer.close();}catch(e){await writer.abort().catch(()=>{});throw e;}const saved=await handle.getFile();if(saved.size!==file.size||fingerprint&&await fingerprintFor(saved)!==fingerprint)throw Error('保存先の原本を確認できませんでした。');const id=makeId(),linked=await putLink(id,handle);return {...base,filename:handle.name,storageMode:linked?'browser':'manual',fileRef:linked?id:'',locationLabel:'選択した媒体フォルダー'};}
    if(mustExport){await downloadBlob(file,name);if(await askDecision('媒体への保存を確認','「'+name+'」のダウンロード完了と保存先を確認してください。確認後、アプリ内の旧版原本を消して登録情報だけにします。',[['cancel','原本をアプリ内に残す'],['saved','媒体への保存を確認した']])!=='saved')return null;}
    return base;
   }
@@ -4831,8 +4832,10 @@ window.PDFFieldText = (() => {
         fileStatus('「'+(result?.name||name)+'」を保存しました。');
       }else if(window.NativeHost){
         const result=await NativeHost.saveBlob(blob,name);
-        if(result===false)throw Error('原本を保存できませんでした。');
+        if(result?.canceled){fileStatus('保存をキャンセルしました。原本と登録情報は保持しています。');return false;}if(result===false)throw Error('原本を保存できませんでした。');
         fileStatus('原本を端末に保存しました。');
+      }else if(q.mime==='application/pdf'&&window.PDFSave){
+        const result=await PDFSave.saveBlob(blob,name);fileStatus(result.saved?'指定した保存先に「'+result.name+'」を保存しました。':'PDFのダウンロードを開始しました。保存先を確認してください。');
       }else{
         const url=URL.createObjectURL(blob),link=document.createElement('a');
         link.href=url;link.download=name;link.textContent='保存が始まらない場合はこちら';
@@ -4846,7 +4849,7 @@ window.PDFFieldText = (() => {
         }
       }
       return true;
-    }catch(error){fileStatus('原本を保存できませんでした。'+error.message,true);return false;}
+    }catch(error){if(window.PDFSave?.isCanceled(error)){fileStatus('保存をキャンセルしました。原本と登録情報は保持しています。');return false;}fileStatus('原本を保存できませんでした。'+error.message,true);return false;}
     finally{exporting=false;}
   }
   function disposePDF() {
@@ -5637,14 +5640,15 @@ SOFTWARE.
     try{
       // Reserve a browser tab during the click, then navigate only after saving.
       // The native version opens the external browser through its exact Gmail IPC.
-      if(!window.NativeHost){try{popup=window.open('about:blank','_blank');if(popup){popup.document.title='PDFを保存しています';popup.document.body.textContent='PDFを保存しています。完了するとGmailを開きます。';popup.opener=null;}}catch{popup=null;}}
+      if(!window.NativeHost&&typeof window.showSaveFilePicker!=='function'){try{popup=window.open('about:blank','_blank');if(popup){popup.document.title='PDFを保存しています';popup.document.body.textContent='PDFを保存しています。完了するとGmailを開きます。';popup.opener=null;}}catch{popup=null;}}
       const result=await EstimateDownloadWorkflow.saveForMail(raw,id);
       if(!result){if(popup&&!popup.closed)popup.close();message('PDFの保存を中止したか、保存できませんでした。入力内容は保持しています。');return false;}
-      const url=composeURL(result.record),saved=window.NativeHost?'PDFを保存しました：':'PDFのダウンロードを開始しました：';
+      const url=composeURL(result.record),saved=result.saved?'PDFを保存しました：':'PDFのダウンロードを開始しました：';
       message(saved+result.name+'。Gmailのクリップ（添付）からこのPDFを選び、宛先と内容を確認して送信してください。',url);
       try{
         if(window.NativeHost)await NativeHost.call('openGmailCompose',{url});
         else if(popup&&!popup.closed)popup.location.replace(url);
+        else if(typeof window.showSaveFilePicker==='function'){const opened=window.open(url,'_blank');if(opened)opened.opener=null;else message(saved+result.name+'。Gmailを自動で開けませんでした。「Gmailを開く」を押し、PDFを手動で添付してください。',url);}
         else message(saved+result.name+'。Gmailを自動で開けませんでした。「Gmailを開く」を押し、保存したPDFを手動で添付してください。',url);
       }catch(error){if(popup&&!popup.closed)popup.close();message(saved+result.name+'。Gmailを開けませんでした。「Gmailを開く」から開き、PDFを手動で添付してください。',url);}
       return true;
@@ -5655,6 +5659,45 @@ SOFTWARE.
   const access=updateAccessControls;updateAccessControls=()=>{access();sync();};const tab=switchTab;window.switchTab=kind=>{tab(kind);sync();};
   const guide=document.createElement('p');guide.innerHTML='<strong>Gmail送付：</strong>送る書類を開き、上部の「アプリ内に保存」の右にある「PDFを保存してGmailを開く」を押します。Gmailで宛先を入力し、保存したPDFをクリップから手動で添付して送信します。Google連携の初期設定は不要です。';$('ui-guide').querySelector('.ui-guide-steps').before(guide);
   const style=document.createElement('style');style.textContent='.ui-save-mail-group{display:flex;align-items:center;gap:9px;flex-shrink:0}.ui-save-mail-group>button{white-space:nowrap}@media(max-width:1450px){#ui-toolbar-hint{display:none!important}}@media(max-width:600px){.file-toolbar .ui-save-mail-group{width:100%;flex:0 0 100%}.ui-save-mail-group>button{flex:1;min-width:0}.ui-save-mail-group #ui-app-save{padding:8px 10px;font-size:11px}}.file-toolbar .ui-mail-pdf{background:#f3f0fb;color:#594399;border:1px solid #d9cfee;white-space:nowrap}.file-toolbar .ui-mail-pdf:disabled{opacity:.5;cursor:not-allowed}#gmail-manual-status{margin:12px 0;padding:12px 16px;border:1px solid #cbd9e8;border-radius:10px;background:#f1f6fc;font-size:13px;line-height:1.8;overflow-wrap:anywhere}#gmail-manual-status[hidden]{display:none}#gmail-manual-status a{color:#1754b5;font-weight:700;text-decoration:underline;margin-left:6px}@media(max-width:600px){.file-toolbar .ui-mail-pdf{font-size:11px;padding:8px 10px}}';document.head.append(style);sync();
+})();
+</script>
+<script id="pdf-save-location">(() => {
+ const $=id=>document.getElementById(id);let last=null,pending=false;
+ const note=document.createElement('div');note.id='pdf-save-compatibility';note.className='no-print';note.hidden=true;note.setAttribute('role','status');note.style.cssText='margin:12px 0;padding:12px 16px;border:1px solid #cbd9e8;border-radius:10px;background:#f1f6fc;font-size:13px;line-height:1.8';$('app-main').prepend(note);
+ const canceled=()=>new DOMException('保存をキャンセルしました。','AbortError');
+ const modal=document.createElement('div');modal.id='pdf-location-modal';modal.className='app-overlay no-print hidden';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','pdf-location-title');modal.innerHTML='<div class="app-panel"><h2 id="pdf-location-title">PDFの保存先を指定</h2><p id="pdf-location-name" style="overflow-wrap:anywhere;font-weight:700"></p><p>「保存先を選ぶ」を押し、フォルダーとファイル名を指定してください。</p><div class="app-actions"><button type="button" id="pdf-location-pick" class="ui-button ui-primary">保存先を選ぶ</button><button type="button" id="pdf-location-cancel" class="ui-button">キャンセル</button></div><p id="pdf-location-error" role="status"></p></div>';document.body.append(modal);window.registerAppDialog?.(modal);
+ function options(name,type){return {id:'tsukasa-pdf-save',suggestedName:name,types:[{description:'PDFファイル',accept:{'application/pdf':['.pdf']}}],excludeAcceptAllOption:true};}
+ function chooseFile(name,type='application/pdf'){
+  const opts=options(name,type);
+  if(typeof window.showSaveFilePicker!=='function')return Promise.resolve(null);
+  // A long PDF generation or a reserved Gmail popup can consume activation.
+  // The retry button invokes the picker directly inside a fresh user click.
+  if(navigator.userActivation?.isActive)return window.showSaveFilePicker(opts);
+  if(pending)return Promise.reject(Error('別のPDFの保存先を選択しています。'));
+  pending=true;$('pdf-location-name').textContent=name;$('pdf-location-error').textContent='';modal.classList.remove('hidden');
+  return new Promise((resolve,reject)=>{
+   const finish=(error,handle)=>{pending=false;modal.classList.add('hidden');$('pdf-location-pick').disabled=false;$('pdf-location-cancel').disabled=false;error?reject(error):resolve(handle);};
+   $('pdf-location-cancel').onclick=()=>finish(canceled());
+   $('pdf-location-pick').onclick=async()=>{const pick=$('pdf-location-pick');pick.disabled=true;$('pdf-location-cancel').disabled=true;try{const handle=await window.showSaveFilePicker(opts);finish(null,handle);}catch(error){if(error.name==='AbortError')finish(error);else{$('pdf-location-error').textContent='保存先を開けませんでした。'+error.message;pick.disabled=false;$('pdf-location-cancel').disabled=false;}}};
+  });
+ }
+ async function saveBlob(blob,name){
+  last=null;note.hidden=true;
+  try{
+  if(window.NativeHost){const result=await NativeHost.saveBlob(blob,name);if(result?.canceled)throw canceled();if(!result?.name)throw Error('PDFを保存できませんでした。');last={...result,saved:true};return last;}
+  const handle=await chooseFile(name,blob.type);
+  if(handle){
+   if(typeof handle.name!=='string'||!/[.]pdf$/i.test(handle.name)||/[\\/\x00-\x1f]/.test(handle.name))throw Error('PDFのファイル名を確認してください。');
+   const writer=await handle.createWritable();try{await writer.write(blob);await writer.close();}catch(error){await writer.abort().catch(()=>{});throw error;}
+   last={name:handle.name,saved:true};return last;
+  }
+  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);last={name,saved:false,download:true};
+  note.textContent='このブラウザーは保存先選択に未対応のため、通常のダウンロードで保存します。保存先を毎回選ぶ場合は、ブラウザーのダウンロード設定で保存場所を確認する設定にしてください。';note.hidden=false;return last;
+  }catch(error){if(error.name==='AbortError')last={canceled:true};throw error;}
+ }
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pending&&!$('pdf-location-cancel').disabled){e.preventDefault();$('pdf-location-cancel').click();}});
+ window.PDFSave={saveBlob,chooseFile,lastResult:()=>last,isCanceled:error=>error?.name==='AbortError'};
+ const guide=document.createElement('p');guide.innerHTML='<strong>PDFの保存先：</strong>保存するときにフォルダーとファイル名を指定できます。Windows版は前回保存したフォルダーを次回の初期表示にします。対応ブラウザーでは「保存先を選ぶ」から指定します。保存先選択に未対応のブラウザーは通常のダウンロードを使います。毎回選ぶ場合は、ブラウザーのダウンロード設定で保存場所を確認する設定にしてください。';$('ui-guide').querySelector('.ui-guide-steps').before(guide);
 })();
 </script>
 <script src="../pwa.js"></script>
