@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="2.0.0">
+<meta name="application-version" content="2.0.1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'self' blob: data:; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
 <script id="issuer-defaults">
@@ -725,16 +725,6 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     </div>
     <div id="pdf-result-modal" class="app-overlay no-print hidden" role="dialog" aria-modal="true">
         <div class="app-panel"><h2>PDFの確認・印刷</h2><p id="pdf-result-name"></p><p>PDFをアプリ内で表示できます。表示できない端末では、PDFを端末へ保存して開いてください。</p><div class="app-actions"><button id="pdf-result-open" onclick="viewSavedPDF()">アプリ内でPDFを表示・印刷</button><button onclick="downloadSavedPDF()">PDFを端末へ保存</button><button onclick="closePDFResult()">閉じる</button></div></div>
-    </div>
-    <div id="send-estimate-modal" class="app-overlay no-print hidden" role="dialog" aria-modal="true">
-        <div class="app-panel"><h2>見積書送付</h2>
-            <label>送信先メールアドレス（複数はカンマ区切り）<input id="mail-recipients" type="text" inputmode="email" autocomplete="off" placeholder="example@example.com"></label>
-            <label>送付するPDF<select id="mail-pdf-select"></select></label>
-            <p id="mail-pdf-note"></p><button id="mail-generate-pdf" onclick="prepareMailPDF()">この見積書のPDFを作成</button>
-            <p id="mail-platform-note" class="app-notice"></p>
-            <div class="app-actions"><button id="mail-share-btn" onclick="shareEstimatePDF()">共有からGmailを選ぶ（PDF添付）</button><button onclick="composeGmailDraft()">Gmailで作成</button><a id="gmail-external-link" target="_blank" rel="noopener noreferrer" hidden>Gmailを開く（外部画面）</a><button onclick="downloadMailPDF()">送付するPDFを保存</button><button onclick="closeMailModal()">閉じる</button></div>
-            <div id="mail-error" role="alert" class="app-error"></div>
-        </div>
     </div>
     <div id="backup-import-modal" class="app-overlay no-print hidden" role="dialog" aria-modal="true" aria-labelledby="backup-import-title">
         <div class="app-panel"><h2 id="backup-import-title">全データバックアップ読込</h2>
@@ -2007,49 +1997,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 renderArchiveList();if(showResult)showPDFResult(bytes,pdfName);showToast('印刷用PDFと再編集データを保存しました','success');return output;
             });
         }
-        let mailingRecord=null,mailFile=null;
-        window.openSendEstimate=async function(id){
-            if(!requireWorkspace())return;const record=savedEstimates.find(x=>x.id===id);if(!record)return;mailingRecord=record;mailFile=null;
-            document.getElementById('mail-recipients').value='';document.getElementById('mail-error').textContent='';document.getElementById('gmail-external-link').hidden=true;
-            refreshMailChoices();document.getElementById('send-estimate-modal').classList.remove('hidden');
-            await preloadMailFile();
-            document.getElementById('mail-platform-note').textContent=window.NativeHost?.android?'「Gmailで作成」を押すと宛先とPDFをGmailアプリに渡します。送信前に内容を確認してください。':'スマートフォンでは「共有」からGmailを選ぶとPDFを添付できます。共有画面では宛先を自動設定できないため、入力したアドレスを本文にも入れます。PCではGmailの作成画面を開き、保存したPDFを添付してください。送信はGmail側で行います。';
-        };
-        function refreshMailChoices(){
-            const select=document.getElementById('mail-pdf-select');select.replaceChildren();
-            const outputs=workspace.outputs.filter(x=>x.estimateId?x.estimateId===mailingRecord?.id:x.estNo===mailingRecord?.estNo).sort((a,b)=>b.createdAt-a.createdAt);
-            for(const output of outputs){const option=document.createElement('option');option.value=output.id;option.textContent=output.pdfName;select.appendChild(option);}
-            document.getElementById('mail-pdf-note').textContent=outputs.length?'送付したい印刷時点のPDFを選んでください。':'この見積書の保存済みPDFがありません。先にPDFを作成してください。';
-            document.getElementById('mail-share-btn').hidden=typeof navigator.share!=='function';select.onchange=()=>{mailFile=null;preloadMailFile();};
-        }
-        window.prepareMailPDF=async function(){if(!mailingRecord || fileBusy)return;const output=await exportEstimatePDF(mailingRecord,mailingRecord.id,false);if(output){mailFile=null;refreshMailChoices();document.getElementById('mail-pdf-select').value=output.id;await preloadMailFile();}};
-        async function preloadMailFile(){
-            const button=document.getElementById('mail-share-btn');button.disabled=true;
-            try{if(document.getElementById('mail-pdf-select').value)await selectedMailFile();}catch(error){document.getElementById('mail-error').textContent=error.message;}
-            button.disabled=!mailFile;
-        }
-        function mailRecipients(){const addresses=document.getElementById('mail-recipients').value.split(/[,;\s、]+/).map(x=>x.trim()).filter(Boolean);if(!addresses.length || addresses.some(a=>! /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a)))throw new Error('送信先メールアドレスを入力してください。複数はカンマで区切ってください。');return [...new Set(addresses)];}
-        async function selectedMailFile(){
-            const output=workspace.outputs.find(x=>x.id===document.getElementById('mail-pdf-select').value);if(!output)throw new Error('送付するPDFを選択するか作成してください。');
-            if(!mailFile || mailFile.name!==output.pdfName)mailFile=new File([await getDocumentBytes(output.pdfName)],output.pdfName,{type:'application/pdf'});return mailFile;
-        }
-        window.shareEstimatePDF=async function(){
-            try{const recipients=mailRecipients();const file=mailFile;if(!file)throw new Error('PDFを準備しています。少し待ってから押してください。');if(!navigator.canShare?.({files:[file]}))throw new Error('この環境はPDFファイルの共有に対応していません。「Gmailで作成」をご利用ください。');
-                await navigator.share({files:[file],title:(mailingRecord.documentType==='invoice'?'御請求書 ':'御見積書 ')+(mailingRecord.estNo || ''),text:`送信先：${recipients.join(', ')}\n${mailingRecord.documentType==='invoice'?'御請求書':'御見積書'}を送付いたします。`});
-            }catch(error){if(error.name!=='AbortError')document.getElementById('mail-error').textContent=error.message;}
-        };
-        window.composeGmailDraft=async function(){
-            if(window.NativeHost?.android){try{const recipients=mailRecipients(),file=await selectedMailFile();await NativeHost.call('gmail',{recipients,subject:(mailingRecord.documentType==='invoice'?'御請求書 ':'御見積書 ')+(mailingRecord.estNo || ''),text:`${mailingRecord.documentType==='invoice'?'御請求書':'御見積書'}を送付いたします。`,name:file.name,data:await NativeHost.encode(file)});document.getElementById('mail-error').textContent='Gmailで宛先・添付PDFを確認して送信してください。';}catch(error){document.getElementById('mail-error').textContent=error.message;}return;}
-
-            try{const recipients=mailRecipients();if(!document.getElementById('mail-pdf-select').value)throw new Error('先に送付するPDFを作成してください。');
-                const url='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(recipients.join(','))+'&su='+encodeURIComponent((mailingRecord.documentType==='invoice'?'御請求書 ':'御見積書 ')+(mailingRecord.estNo || ''))+'&body='+encodeURIComponent(`${mailingRecord.documentType==='invoice'?'御請求書':'御見積書'}を送付いたします。\n\n保存したPDFを添付して送信してください。`);const link=document.getElementById('gmail-external-link');link.href=url;link.hidden=false;
-                document.getElementById('mail-error').textContent='送信先とPDFを確認し、「Gmailを開く」を押してください。Gmailは外部画面で開きます。「送付するPDFを保存」から取得したPDFを手動で添付してください。自動添付には対応していません。';
-            }catch(error){document.getElementById('mail-error').textContent=error.message;}
-        };
-        window.downloadMailPDF=async function(){try{const file=await selectedMailFile();await downloadBlob(file,file.name);}catch(error){document.getElementById('mail-error').textContent=error.message;}};
-        window.closeMailModal=function(){document.getElementById('send-estimate-modal').classList.add('hidden');mailingRecord=null;mailFile=null;};
-
-
         // DBからデータを読み込んで編集画面へ反映
         window.loadEstimateFromDB = async function(docId, asDuplicate = false) {
             if(asDuplicate && !requireEditing())return;
@@ -2197,7 +2144,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                     <td data-label="操作" class="doc-actions-cell"><div class="doc-row-actions">
                         <button type="button" data-db-action="open" data-doc-id="${escapeHtml(est.id)}" class="ui-button doc-edit">${est.invoiceIssued?'内容を確認':'内容を編集'}</button>
                         <button type="button" data-db-action="preview" data-doc-id="${escapeHtml(est.id)}" class="ui-button doc-preview" title="この書類のPDFプレビューを表示">PDFを確認</button>
-                        <button type="button" data-db-action="send" data-doc-id="${escapeHtml(est.id)}" class="ui-button doc-mail">Gmailで送付</button>
                         <details class="doc-more"><summary>その他（複製・削除）</summary><div class="doc-more-actions"><button type="button" data-db-action="duplicate" data-doc-id="${escapeHtml(est.id)}" class="ui-button">複製して新規作成</button><button type="button" data-db-action="delete" data-doc-id="${escapeHtml(est.id)}" class="ui-button ui-danger">削除する</button></div></details>
                     </div></td>
                 </tr>
@@ -2211,8 +2157,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             const button = event.target.closest('[data-db-action]');
             if (!button) return;
             const id = button.dataset.docId;
-            if (button.dataset.dbAction === 'send') openSendEstimate(id);
-            else if (button.dataset.dbAction === 'preview') openDocumentPreview(id);
+            if (button.dataset.dbAction === 'preview') openDocumentPreview(id);
             else if (button.dataset.dbAction === 'delete') confirmDeleteEstimate(id);
             else loadEstimateFromDB(id, button.dataset.dbAction === 'duplicate');
         });
@@ -4079,6 +4024,23 @@ window.PDFFieldText = (() => {
     const documentBytes=all?await renderBackupIndex(payload):await rawRenderer(payload.draft);
     return {payload,bytes:await codec.embed(documentBytes,payload),memoryRecords:memory.estimates};
   }
+  async function saveForMail(raw=collectFormData(),id=currentDocId){
+    if(fileBusy||exitConfirmed||savingPDF||pendingPDF)return null;
+    return runFileOperation(async()=>{
+      const prepared=await prepare(raw,id,false),record=prepared.payload.draft;
+      const fingerprint=await payloadFingerprint(prepared.payload);
+      if(saveHistory.some(row=>row.fingerprint===fingerprint)){
+        const answer=await askDecision('同じ内容のPDFは保存操作済みです','同じ内容のPDFの保存履歴があります。もう一度保存してGmailを開きますか？',[['cancel','中止'],['again','再保存してGmailを開く']]);
+        if(answer!=='again')return null;
+      }
+      const name=await uniqueFilename(pdfFilename(record,false));
+      const savedName=await saveBytes(prepared.bytes,name);
+      const output={id:savedName,pdfName:savedName,createdAt:Date.now(),fingerprint,estimateId:prepared.payload.activeId||'',estNo:record.estNo||''};
+      workspace.files.set(savedName,prepared.bytes);workspace.outputs=[output,...workspace.outputs.filter(row=>row.pdfName!==savedName)];
+      await rememberSave(fingerprint,savedName);renderArchiveList();
+      return {name:savedName,record};
+    });
+  }
   let pendingPDF=null,savingPDF=false;
   const originalShowPDFResult=showPDFResult;
   function pdfActionState(message='',busy=false){
@@ -4204,7 +4166,7 @@ window.PDFFieldText = (() => {
     const seed=$('estimate-initial-data');try{const initial=seed?.textContent.trim()?JSON.parse(seed.textContent):null;if(initial?.format==='estimate-html'&&initial.version===1){putEstimateInForm(normalized(initial.estimate));currentDocId=null;setFormBaseline();}}catch(error){showToast('初期データを読めません：'+error.message,'error');}
     renderDatabaseList();renderArchiveList();sync();updateAccessControls();switchTab('database');void refreshArchive();
   };
-  window.EstimateDataRules={mergeRecords,recordContent,payloadFingerprint,pdfFilename,needsBackup:()=>backupNeedsSave,markListChanged:()=>{backupNeedsSave=true;}};window.EstimateDownloadWorkflow={prepareBackup:prepare,applyPDF,normalized,pdfFilename};installUI();
+  window.EstimateDataRules={mergeRecords,recordContent,payloadFingerprint,pdfFilename,needsBackup:()=>backupNeedsSave,markListChanged:()=>{backupNeedsSave=true;}};window.EstimateDownloadWorkflow={prepareBackup:prepare,applyPDF,normalized,pdfFilename,saveForMail};installUI();
 })();
 </script>
 <script id="responsive-ui-behavior">
@@ -4268,14 +4230,14 @@ window.PDFFieldText = (() => {
   const originalBadge=updateEditingBadge;
   updateEditingBadge=()=>{originalBadge();$('editing-status-badge').textContent=currentDocId?'見積を編集中':'新しい見積';};
   document.body.insertAdjacentHTML('beforeend',`
-  <div id="ui-guide" class="app-overlay no-print hidden" role="dialog" aria-modal="true" aria-labelledby="ui-guide-title"><div class="app-panel"><div class="ui-guide-title"><h2 id="ui-guide-title">はじめての使い方</h2>${button('ui-guide-close','閉じる','closeSimpleGuide()')}</div><ol class="ui-guide-steps"><li><strong>宛先と基本情報を入力</strong><p>「入力・編集」で、宛先・件名・日付などを入力します。別の見積書をつくるときは「新しく作成」を押します。</p></li><li><strong>明細を入力</strong><p>品目・単価・数量を入力します。合計は自動計算されます。行を増やすときは「明細を追加する」。自社情報と備考も確認してください。</p></li><li><strong>プレビューで確認</strong><p>入力画面の「プレビューを確認」を押します。「画面に合わせる」で全体を、「実寸で確認」で拡大した文字を確認できます。修正は「編集に戻る」です。</p></li><li><strong>PDFを保存</strong><p>「PDFを保存」を押して端末に保存します。PDFには表示中の見積書と、見積一覧全体の再編集データが入ります。保存先はブラウザーのダウンロード設定に従います。アプリを閉じる前に保存してください。</p></li></ol><details><summary>以前の見積書を開くには？</summary><p>上部の「PDFを読み込む」で、このアプリから保存したPDFを選びます。見積一覧と入力内容を復元できます。通常のPDFは再編集用の読込には対応していません。</p></details><details><summary>見積一覧・複製・送付の使い方</summary><p>「見積一覧」で検索できます。「開く」で編集、「複製」で似た見積書を新規作成、「見積書送付」で送付画面へ進みます。変更したら再びPDFを保存してください。</p></details><details><summary>印刷・CSV・閲覧モードはどこ？</summary><p>印刷はPDF保存後に「PDFを開く・印刷する」を押します。CSV保存・読込、閲覧モード、作成したPDF一覧、終了は「その他の操作」にあります。パソコンではEnterで次の項目、Ctrl＋SでPDF保存ができます。</p></details><div class="app-actions">${button('','わかりました・操作に戻る','closeSimpleGuide()','ui-primary')}</div></div></div>`);
+  <div id="ui-guide" class="app-overlay no-print hidden" role="dialog" aria-modal="true" aria-labelledby="ui-guide-title"><div class="app-panel"><div class="ui-guide-title"><h2 id="ui-guide-title">はじめての使い方</h2>${button('ui-guide-close','閉じる','closeSimpleGuide()')}</div><ol class="ui-guide-steps"><li><strong>宛先と基本情報を入力</strong><p>「入力・編集」で、宛先・件名・日付などを入力します。別の見積書をつくるときは「新しく作成」を押します。</p></li><li><strong>明細を入力</strong><p>品目・単価・数量を入力します。合計は自動計算されます。行を増やすときは「明細を追加する」。自社情報と備考も確認してください。</p></li><li><strong>プレビューで確認</strong><p>入力画面の「プレビューを確認」を押します。「画面に合わせる」で全体を、「実寸で確認」で拡大した文字を確認できます。修正は「編集に戻る」です。</p></li><li><strong>PDFを保存</strong><p>「PDFを保存」を押して端末に保存します。PDFには表示中の見積書と、見積一覧全体の再編集データが入ります。保存先はブラウザーのダウンロード設定に従います。アプリを閉じる前に保存してください。</p></li></ol><details><summary>以前の見積書を開くには？</summary><p>上部の「PDFを読み込む」で、このアプリから保存したPDFを選びます。見積一覧と入力内容を復元できます。通常のPDFは再編集用の読込には対応していません。</p></details><details><summary>書類一覧・複製の使い方</summary><p>「書類一覧」で検索できます。「内容を編集」で開き、「その他（複製・削除）」から複製できます。送付する書類を開き、上部の「PDFを保存してGmailを開く」を使用してください。</p></details><details><summary>印刷・CSV・閲覧モードはどこ？</summary><p>印刷はPDF保存後に「PDFを開く・印刷する」を押します。CSV保存・読込、閲覧モード、作成したPDF一覧、終了は「その他の操作」にあります。パソコンではEnterで次の項目、Ctrl＋SでPDF保存ができます。</p></details><div class="app-actions">${button('','わかりました・操作に戻る','closeSimpleGuide()','ui-primary')}</div></div></div>`);
   let guideReturnFocus;
   window.openSimpleGuide=()=>{guideReturnFocus=document.activeElement;$('ui-tools').open=false;$('ui-guide').classList.remove('hidden');$('ui-guide-close').focus();};
   window.closeSimpleGuide=()=>{$('ui-guide').classList.add('hidden');if(guideReturnFocus?.checkVisibility?.())guideReturnFocus.focus();else $('ui-help-button').focus();};
   // Close menus after selecting an operation and keep them within the viewport.
   tools.addEventListener('click',event=>{if(event.target.closest('button'))$('ui-tools').open=false;});
   document.addEventListener('click',event=>{if(!event.target.closest('#ui-tools'))$('ui-tools').open=false;});
-  const descriptions={input:['見積書をつくる','明細を入力して仕上がりを確認します。宛先・基本情報は「その他の操作」から編集できます。'],preview:['仕上がりを確認','内容を確認したら「保存・印刷へ」で操作を選びましょう。'],database:['見積一覧','見積書を検索して、編集・複製・送付できます。'],archive:['作成したPDF','今回作成したPDFを開いて確認できます。']};
+  const descriptions={input:['見積書をつくる','明細を入力して仕上がりを確認します。宛先・基本情報は「その他の操作」から編集できます。'],preview:['仕上がりを確認','内容を確認したら「保存・印刷へ」で操作を選びましょう。'],database:['見積一覧','見積書を検索して、編集・複製できます。'],archive:['作成したPDF','今回作成したPDFを開いて確認できます。']};
   function syncUI(){
     const tab=activeTab,[title,description]=descriptions[tab]||descriptions.input;
     $('ui-page-title').textContent=title;$('ui-page-description').textContent=description;
@@ -4517,18 +4479,17 @@ window.PDFFieldText = (() => {
       if(invoice)$('pv-conditions').textContent=[data.bankDetails?'【振込先】\n'+data.bankDetails:'',$('in-conditions').value].filter(Boolean).join('\n\n');
     }
     $('create-invoice').disabled=isReadOnly||fileBusy||invoice;
-    if(activeTab==='input')$('ui-page-title').textContent=name+'をつくる';if(activeTab==='database'){$('ui-page-title').textContent='見積書・請求書一覧';$('ui-page-description').textContent='保存した書類を検索して、編集・複製・送付できます。';}
+    if(activeTab==='input')$('ui-page-title').textContent=name+'をつくる';if(activeTab==='database'){$('ui-page-title').textContent='見積書・請求書一覧';$('ui-page-description').textContent='保存した書類を検索して、編集・複製できます。';}
     $('editing-status-badge').textContent=(currentDocId?'編集中の':'新しい')+name;
     const s=data.seal;stamp.hidden=!s.enabled||!s.image||paper.classList.contains('original-pdf-mode');if(!stamp.hidden){stamp.src=s.image;const place=()=>{if(!stamp.naturalWidth)return;const g=features.geometry(s,595,842,stamp.naturalWidth/stamp.naturalHeight);stamp.style.left=g.x/595*100+'%';stamp.style.top=g.top/842*297+'mm';stamp.style.width=g.w/595*210+'mm';stamp.style.height=g.h/842*297+'mm';};stamp.onload=place;place();}
   }
   const prevPreview=updatePreview;window.updatePreview=()=>{prevPreview();applyDocumentLabels();};
   const prevDirty=updateDirtyStatus;updateDirtyStatus=()=>{prevDirty();applyDocumentLabels();};
-  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';const send=row.querySelector('[data-db-action="send"]');if(send)send.textContent='Gmailで送付';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy;b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice')return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
+  const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy;b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice')return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
   const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy;};
   $('tab-database').querySelector('span:not(#db-count-badge)').textContent='書類一覧';$('view-database').querySelector('h2').textContent='見積書・請求書一覧';$('db-list-tbody').closest('table').querySelector('th').textContent='書類・発行日';$('db-search-input').placeholder='番号・顧客名・件名・場所で検索';$('ui-toolbar-hint').textContent='見積書・請求書の作成からPDF保存まで。';
   const header=document.querySelector('header h1');if(header)header.textContent='見積書・請求書 作成管理';
   $('pdf-result-name').nextElementSibling.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷します。個別PDFには表示中の1件と会社印、全データバックアップには見積書・請求書の一覧全体が含まれます。';
-  const prevMail=openSendEstimate;window.openSendEstimate=async id=>{await prevMail(id);const invoice=mailingRecord?.documentType==='invoice';$('send-estimate-modal').querySelector('h2').textContent=invoice?'請求書送付':'見積書送付';$('mail-generate-pdf').textContent=invoice?'この請求書のPDFを作成':'この見積書のPDFを作成';};
   $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>請求書：</strong>「作成する書類」で請求書を選ぶか、「この内容から請求書として作成」で見積内容を引き継ぎます。支払期限・振込先を入力してください。書類一覧からも請求書を作成できます。</p><p><strong>会社印：</strong>入力画面の「会社印を登録・調整」を開いて画像を選びます。幅・左右・上下位置を変更し、プレビューで確認します。「選択した種類の書類に会社印を表示する」で表示を切り替えられます。</p>');
   $('seal-document-type').onchange=()=>{syncControls();window.SealTypeUI?.refresh();};
   window.SealTypeUI={sync:syncControls,refresh:()=>{const label=$('seal-document-type').value==='invoice'?'請求書':'見積書';if($('update-seal'))$('update-seal').textContent=label+'用の会社印を更新';}};
@@ -4740,7 +4701,7 @@ window.PDFFieldText = (() => {
     if(window.NativeHost&&!NativeHost.android)await NativeHost.finishExit();
     exitConfirmed=true;$('ended-modal').classList.remove('hidden');
   };
-  document.querySelector('.file-toolbar').insertBefore(btn('アプリ内に保存',()=>saveCurrentEstimate(),true),$('ui-import-button'));
+  const toolbarSave=btn('アプリ内に保存',()=>saveCurrentEstimate(),true);toolbarSave.id='ui-app-save';document.querySelector('.file-toolbar').insertBefore(toolbarSave,$('ui-import-button'));
   const flow=document.querySelector('[data-flow="save"]');if(flow){flow.onclick=()=>saveCurrentEstimate();flow.innerHTML='<b>3</b>アプリ内に保存';}
   const guide=$('ui-guide');
   guide.querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>PDFの文字：</strong>この版から作成する見積書・請求書PDFは、日本語の文字を選択・コピー・検索できます。PDFビューアで文字選択または検索を使用してください。以前に保存したPDFは、アプリで追加読込してPDFを作成し直すと対応します。会社印や写真は画像として保存します。</p>');
@@ -5621,7 +5582,7 @@ SOFTWARE.
  }
  const list=renderDatabaseList;window.renderDatabaseList=()=>{list();decorate();};const tab=switchTab;window.switchTab=kind=>{tab(kind);decorate();};const access=updateAccessControls;updateAccessControls=()=>{access();decorate();};
  const style=document.createElement('style');style.textContent=`
- .doc-list-nav{background:#eaf2ff!important;color:#1749a1!important;border:1px solid #b9cef3!important;font-weight:750!important;white-space:nowrap}.doc-list-nav[aria-current=page]{background:#2459cc!important;color:white!important}.doc-list-nav svg{width:17px;height:17px}.file-toolbar{gap:9px}.doc-list-table-wrap{overflow:visible!important;border:1px solid #d6e3dc!important;border-radius:14px}#estimates-list-table{table-layout:fixed;width:100%;min-width:0}#estimates-list-table th{background:#f4f7f5;padding:14px 16px;font-size:12px;color:#53675e;letter-spacing:.02em;font-weight:750;border-bottom:1px solid #d6e3dc}#estimates-list-table th:nth-child(1){width:155px}#estimates-list-table th:nth-child(3){width:167px}#estimates-list-table th:nth-child(4){width:153px}#estimates-list-table th:last-child{width:242px}#estimates-list-table td{padding:18px 16px;vertical-align:middle;border-bottom:1px solid #dbe8df;line-height:1.6;font-size:13px}#estimates-list-table tr:last-child td{border-bottom:0}#estimates-list-table tbody>tr:nth-child(odd){background:#fff}#estimates-list-table tbody>tr:nth-child(even){background:#f0f8f2}#estimates-list-table tbody>tr:hover{background:#e8f3ec}.doc-number,.doc-date,.doc-client,.doc-subject,.doc-location,.doc-preparer,.doc-total{display:block}.doc-number{font-size:13px;font-weight:750;color:#213b31;overflow-wrap:anywhere;word-break:normal}.doc-date{white-space:nowrap;color:#5b7065;font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums}.doc-date>span{font-size:10px;margin-right:4px}.doc-client{font-size:14px;color:#182d24;font-weight:750;overflow-wrap:anywhere}.doc-subject{color:#344b40;margin-top:7px;font-size:13px;overflow-wrap:anywhere}.doc-location{margin-top:3px;color:#718378;font-size:12px;overflow-wrap:anywhere}.doc-total{font-size:18px;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums;color:#172f24}.doc-preparer{color:#617468;margin-top:9px;white-space:nowrap;font-size:12px}.doc-preparer>span{font-weight:650;color:#3e5549;margin-left:5px}.doc-row-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important;align-items:stretch!important}.doc-row-actions>.ui-button{padding:8px 9px!important;font-size:12px!important;min-height:40px;white-space:nowrap;justify-content:center!important}.doc-edit{order:1;background:#245cce!important;color:#fff!important;border-color:#245cce!important}.doc-preview{order:2;background:white!important;color:#25456f!important}.doc-invoice{order:3}.doc-mail{order:4;color:#6045a8!important;background:#f3f0fb!important;border-color:#dcd2f0!important}.doc-row[data-document-kind=invoice] .doc-mail{grid-column:1/-1}.doc-more{order:5;grid-column:1/-1;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}.doc-more>summary{font-size:11px;font-weight:600;color:#687b70;cursor:pointer;text-align:center;padding:5px 0}.doc-more-actions{display:grid;gap:7px;margin-top:7px}.doc-more:not([open])>.doc-more-actions{display:none!important}.doc-more-actions button{min-height:36px;font-size:12px;justify-content:center}.invoice-issued-label{white-space:nowrap;font-size:12px!important;margin:8px 0!important;gap:8px!important}.invoice-issued-label input{width:18px!important;height:18px!important}.invoice-lock-badge{white-space:normal;font-size:10px!important}.document-type-badge{font-size:10px!important;margin-bottom:7px!important}.document-status-filters{margin:16px 0!important}.document-status-filters label{font-size:12px}.document-status-filters select{min-height:40px}#ui-new-document{margin-left:auto}#pdf-import-summary{font-size:12px;margin-bottom:14px!important;color:#6b7b72}
+ .doc-list-nav{background:#eaf2ff!important;color:#1749a1!important;border:1px solid #b9cef3!important;font-weight:750!important;white-space:nowrap}.doc-list-nav[aria-current=page]{background:#2459cc!important;color:white!important}.doc-list-nav svg{width:17px;height:17px}.file-toolbar{gap:9px}.doc-list-table-wrap{overflow:visible!important;border:1px solid #d6e3dc!important;border-radius:14px}#estimates-list-table{table-layout:fixed;width:100%;min-width:0}#estimates-list-table th{background:#f4f7f5;padding:14px 16px;font-size:12px;color:#53675e;letter-spacing:.02em;font-weight:750;border-bottom:1px solid #d6e3dc}#estimates-list-table th:nth-child(1){width:155px}#estimates-list-table th:nth-child(3){width:167px}#estimates-list-table th:nth-child(4){width:153px}#estimates-list-table th:last-child{width:242px}#estimates-list-table td{padding:18px 16px;vertical-align:middle;border-bottom:1px solid #dbe8df;line-height:1.6;font-size:13px}#estimates-list-table tr:last-child td{border-bottom:0}#estimates-list-table tbody>tr:nth-child(odd){background:#fff}#estimates-list-table tbody>tr:nth-child(even){background:#f0f8f2}#estimates-list-table tbody>tr:hover{background:#e8f3ec}.doc-number,.doc-date,.doc-client,.doc-subject,.doc-location,.doc-preparer,.doc-total{display:block}.doc-number{font-size:13px;font-weight:750;color:#213b31;overflow-wrap:anywhere;word-break:normal}.doc-date{white-space:nowrap;color:#5b7065;font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums}.doc-date>span{font-size:10px;margin-right:4px}.doc-client{font-size:14px;color:#182d24;font-weight:750;overflow-wrap:anywhere}.doc-subject{color:#344b40;margin-top:7px;font-size:13px;overflow-wrap:anywhere}.doc-location{margin-top:3px;color:#718378;font-size:12px;overflow-wrap:anywhere}.doc-total{font-size:18px;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums;color:#172f24}.doc-preparer{color:#617468;margin-top:9px;white-space:nowrap;font-size:12px}.doc-preparer>span{font-weight:650;color:#3e5549;margin-left:5px}.doc-row-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important;align-items:stretch!important}.doc-row-actions>.ui-button{padding:8px 9px!important;font-size:12px!important;min-height:40px;white-space:nowrap;justify-content:center!important}.doc-edit{order:1;background:#245cce!important;color:#fff!important;border-color:#245cce!important}.doc-preview{order:2;background:white!important;color:#25456f!important}.doc-invoice{order:3}.doc-more{order:5;grid-column:1/-1;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}.doc-more>summary{font-size:11px;font-weight:600;color:#687b70;cursor:pointer;text-align:center;padding:5px 0}.doc-more-actions{display:grid;gap:7px;margin-top:7px}.doc-more:not([open])>.doc-more-actions{display:none!important}.doc-more-actions button{min-height:36px;font-size:12px;justify-content:center}.invoice-issued-label{white-space:nowrap;font-size:12px!important;margin:8px 0!important;gap:8px!important}.invoice-issued-label input{width:18px!important;height:18px!important}.invoice-lock-badge{white-space:normal;font-size:10px!important}.document-type-badge{font-size:10px!important;margin-bottom:7px!important}.document-status-filters{margin:16px 0!important}.document-status-filters label{font-size:12px}.document-status-filters select{min-height:40px}#ui-new-document{margin-left:auto}#pdf-import-summary{font-size:12px;margin-bottom:14px!important;color:#6b7b72}
  @media(max-width:1100px){.doc-list-table-wrap{border:0!important;background:transparent!important}#estimates-list-table,#estimates-list-table tbody{display:block;width:100%}#estimates-list-table thead{display:none}#estimates-list-table tbody{display:grid;gap:14px}#estimates-list-table tr.doc-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'identity amount' 'case case' 'status status' 'actions actions';gap:13px;border:1px solid #d5e3d9;border-radius:14px;padding:16px;box-shadow:0 2px 4px #183b2410}#estimates-list-table .doc-row>td{display:block!important;padding:0!important;border:0!important;text-align:left!important;min-width:0}#estimates-list-table .doc-row>td:before{display:none!important}.doc-identity{grid-area:identity}.doc-case{grid-area:case;border-top:1px solid #e1eae3!important;padding-top:12px!important}.doc-amount{grid-area:amount;text-align:right!important}.doc-total{font-size:17px}.doc-preparer{font-size:11px}.invoice-issued-cell{grid-area:status;display:flex!important;flex-wrap:wrap;gap:10px!important}.doc-actions-cell{grid-area:actions}.doc-row-actions{grid-template-columns:1fr 1fr}.doc-more-actions{grid-template-columns:1fr 1fr}.doc-client{font-size:14px}.doc-row-actions>.ui-button{font-size:13px!important;min-height:43px}.doc-date{font-size:11px}.doc-number{font-size:12px}.doc-more>summary{padding:7px 0}#estimates-list-table td[colspan]{display:block;border:1px solid #d5e3d9;border-radius:12px;padding:24px!important}.file-toolbar>.doc-list-nav{font-size:12px!important;padding:9px 11px!important}#ui-new-document{margin-left:0}.invoice-issued-label{margin:2px 0!important}}
  @media print{.doc-list-nav{display:none!important}}
  `;document.head.append(style);decorate();
@@ -5646,24 +5607,54 @@ SOFTWARE.
 })();
 </script>
 <script id="document-mail">(() => {
- const $=id=>document.getElementById(id),KEY='tsukasa-gmail-link-v1',BRIDGE='https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/gmail-compose.html',ORIGIN=new URL(BRIDGE).origin,valid=id=>/^[0-9]{6,30}-[A-Za-z0-9_-]{5,200}\.apps\.googleusercontent\.com$/.test(id);let config={clientId:''};try{const data=JSON.parse(localStorage.getItem(KEY)||'{}');if(valid(data.clientId))config.clientId=data.clientId;}catch{}
- const modal=$('send-estimate-modal');let sequence=0,snapshot=null,file=null,busy=false,linkedPopup=null,popupNonce='';
- modal.setAttribute('aria-labelledby','mail-title');modal.querySelector('.app-panel').innerHTML='<div class="mail-heading"><h2 id="mail-title">Gmailで送付</h2><button type="button" id="mail-close" class="ui-button">閉じる</button></div><p id="mail-document" class="mail-document"></p><p id="mail-pdf-ready" role="status">PDFを準備しています…</p><label for="mail-recipients">送信先メールアドレス（任意・複数はカンマ区切り）</label><input id="mail-recipients" type="text" inputmode="email" autocomplete="off" placeholder="Gmailで入力することもできます"><button type="button" id="mail-create-draft" class="ui-button ui-primary">PDFを添付したGmail下書きを作成</button><p id="mail-link-state" class="mail-note"></p><div class="mail-secondary-actions"><button type="button" id="mail-settings-open" class="ui-button">Google連携を設定</button><button type="button" id="mail-save-pdf" class="ui-button">PDFを保存</button><button type="button" id="mail-refresh-pdf" class="ui-button">PDFを作り直す</button></div><p id="mail-error" role="status" aria-live="polite"></p>';
- const settings=document.createElement('div');settings.id='gmail-settings-modal';settings.className='app-overlay no-print hidden';settings.setAttribute('role','dialog');settings.setAttribute('aria-modal','true');settings.setAttribute('aria-labelledby','gmail-settings-title');settings.innerHTML='<div class="app-panel"><div class="mail-heading"><h2 id="gmail-settings-title">Google連携の初期設定</h2><button type="button" id="gmail-settings-close" class="ui-button">閉じる</button></div><p>Gmailの下書きを作る機能だけで使用します。書類の作成・端末保存・PDFバックアップにはログインは不要です。</p><p>初回はGmail APIを有効にし、Google認証用のWebクライアントIDを登録します。Googleのクライアントシークレットやパスワードは入力しないでください。</p><label for="gmail-client-id">WebクライアントID</label><input id="gmail-client-id" type="text" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"><p>許可するJavaScript生成元：</p><ul><li>https://backupdatakoyama-afk.github.io</li><li>http://localhost:14877</li></ul><p><a id="gmail-setup-guide" target="_blank" rel="noopener" href="https://backupdatakoyama-afk.github.io/mitsumori-seikyuu-tsukasa/Gmail連携設定.html">Google連携の設定手順を開く</a></p><button id="gmail-settings-save" class="ui-button ui-primary" type="button">設定を保存</button><p id="gmail-settings-status" role="status"></p><p class="mail-note">Googleの権限表示には「下書きの管理・送信」が含まれます。アプリはPDF添付済みの下書きを作成するだけで、自動送信はしません。ログイン情報やGoogleのアクセストークンは端末保存・PDFバックアップに含めません。</p></div>';document.body.append(settings);window.registerAppDialog?.(settings);
- function showSettings(){if(busy)return;$('gmail-client-id').value=config.clientId;$('gmail-settings-status').textContent='';$('ui-tools').open=false;settings.classList.remove('hidden');$('gmail-settings-close').focus();}
- $('gmail-settings-close').onclick=()=>settings.classList.add('hidden');$('mail-settings-open').onclick=showSettings;const menuButton=document.createElement('button');menuButton.type='button';menuButton.className='ui-button';menuButton.id='gmail-link-settings';menuButton.textContent='Gmail送付のGoogle連携';menuButton.onclick=showSettings;document.querySelector('.ui-tools-menu').append(menuButton);
- function controls(){$('mail-create-draft').disabled=!file||busy||!valid(config.clientId);$('mail-save-pdf').disabled=!file||busy;$('mail-refresh-pdf').disabled=busy||!snapshot;$('mail-close').disabled=busy;$('mail-settings-open').disabled=busy;$('mail-link-state').textContent=valid(config.clientId)?'Googleアカウントを選び、PDF添付済みの下書きを作成します。送信はGmailで確認して行ってください。':'Google連携は未設定です。「Google連携を設定」から初期設定を行ってください。';}
- $('gmail-settings-save').onclick=async()=>{const id=$('gmail-client-id').value.trim();if(!valid(id)){$('gmail-settings-status').textContent='WebクライアントIDを確認してください。シークレットやパスワードは使用しません。';return;}try{localStorage.setItem(KEY,JSON.stringify({clientId:id}));config={clientId:id};EstimateDataRules.markListChanged();await AppRecovery.saveNow();$('gmail-settings-status').textContent='設定を保存しました。送付時にGoogleアカウントを選択できます。';controls();}catch(e){$('gmail-settings-status').textContent='設定を保存できません：'+e.message;}};
- const settingsExport=AppSettings.export,settingsRestore=AppSettings.restore,settingsValidate=AppSettings.validate;AppSettings.validate=raw=>{const data=settingsValidate(raw);if(data.gmailLink!==undefined&&(!data.gmailLink||typeof data.gmailLink.clientId!=='string'||data.gmailLink.clientId&&!valid(data.gmailLink.clientId)))throw Error('Google連携設定が不正です。');return data;};AppSettings.export=()=>({...settingsExport(),gmailLink:{clientId:config.clientId}});AppSettings.restore=raw=>{const data=AppSettings.validate(raw);settingsRestore(data);if(data.gmailLink!==undefined){config={clientId:data.gmailLink.clientId};localStorage.setItem(KEY,JSON.stringify(config));controls();}};
- const typeOf=row=>row.documentType==='invoice'?'請求書':'見積書';
- function email(){const to=$('mail-recipients').value.split(/[,;\s、]+/).map(s=>s.trim()).filter(Boolean);if(to.length>100||to.some(s=>!/^[^\s@<>(),;:\"\\]+@[^\s@<>(),;:\"\\]+\.[^\s@<>(),;:\"\\]+$/.test(s)))throw Error('送信先メールアドレスを確認してください。');return {clientId:config.clientId,name:file.name,to:[...new Set(to)],subject:[typeOf(snapshot),snapshot.estNo,snapshot.subject].filter(Boolean).join(' ').replace(/\s+/g,' ').trim(),text:(snapshot.clientName||'')+' '+(snapshot.clientHonorific||'')+'\n\nいつもお世話になっております。\n'+typeOf(snapshot)+'を添付いたします。\nご確認のほどよろしくお願いいたします。\n\n'+(snapshot.company?.name||'')};}
- async function prepare(id){const epoch=++sequence,record=savedEstimates.find(r=>r.id===id);file=null;controls();if(!record){$('mail-error').textContent='書類が見つかりません。';return;}snapshot=EstimateDownloadWorkflow.normalized(record);mailingRecord=snapshot;$('mail-title').textContent=typeOf(snapshot)+'をGmailで送付';$('mail-document').textContent=[snapshot.estNo,snapshot.clientName,snapshot.subject].filter(Boolean).join(' ／ ');$('mail-pdf-ready').textContent='保存済みの内容からPDFを準備しています…';$('mail-error').textContent='';try{const result=await EstimateDownloadWorkflow.prepareBackup(snapshot,snapshot.id,false);if(epoch!==sequence||modal.classList.contains('hidden'))return;file=new File([result.bytes],EstimateDownloadWorkflow.pdfFilename(snapshot,false),{type:'application/pdf'});mailFile=file;$('mail-pdf-ready').textContent=file.name+'（'+Math.ceil(file.size/1024)+' KB）';controls();}catch(e){if(epoch===sequence){$('mail-error').textContent=e.message;$('mail-pdf-ready').textContent='PDFを準備できませんでした。';controls();}}}
- window.openSendEstimate=async id=>{if(fileBusy||exitConfirmed)return;sequence++;snapshot=null;file=null;linkedPopup=null;popupNonce='';$('mail-recipients').value='';modal.classList.remove('hidden');$('mail-close').focus();await prepare(id);};window.closeMailModal=()=>{if(busy)return;sequence++;modal.classList.add('hidden');snapshot=null;file=null;mailFile=null;mailingRecord=null;linkedPopup=null;popupNonce='';};$('mail-close').onclick=closeMailModal;$('mail-refresh-pdf').onclick=()=>{if(snapshot&&!busy)void prepare(snapshot.id)};
- $('mail-save-pdf').onclick=async()=>{if(!file||busy)return;busy=true;controls();try{if(window.NativeHost){const result=await NativeHost.saveBlob(file,file.name);$('mail-error').textContent='PDFを保存しました：'+result.name;}else{const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('mail-error').textContent='PDFの保存を開始しました。';}}catch(e){$('mail-error').textContent=e.message;}finally{busy=false;controls();}};
- function nonce(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
- let handshakeTimer;window.addEventListener('message',async event=>{if(event.origin!==ORIGIN||event.source!==linkedPopup||event.data?.nonce!==popupNonce)return;if(event.data.type==='estimate-gmail-ready'){clearTimeout(handshakeTimer);if(!file)return;const target=linkedPopup,token=popupNonce;try{const payload={...email(),bytes:await file.arrayBuffer()};if(target!==linkedPopup||token!==popupNonce)return;target.postMessage({type:'estimate-gmail-pdf',nonce:token,payload},ORIGIN,[payload.bytes]);$('mail-error').textContent='Google連携画面にPDFを渡しました。アカウントを選んで下書きを作成してください。';}catch(e){$('mail-error').textContent=e.message;}}else if(event.data.type==='estimate-gmail-created'){$('mail-error').textContent='PDFを添付したGmail下書きを作成しました。Gmailで内容を確認して送信してください。';}});
- $('mail-create-draft').onclick=async()=>{if(!file||busy||!valid(config.clientId))return;let data;try{data=email();if(file.size>25*1024*1024)throw Error('Gmailの添付は25 MB以下のPDFで行ってください。');}catch(e){$('mail-error').textContent=e.message;return;}busy=true;controls();try{if(window.NativeHost){await NativeHost.call('gmailDraftStart',{...data,data:await NativeHost.encode(file)});$('mail-error').textContent='Google連携画面をブラウザーで開きました。アカウントを選び、PDF添付済みの下書きを作成してください。';}else{popupNonce=nonce();linkedPopup=window.open(BRIDGE+'#'+popupNonce,'estimate-gmail-draft','popup,width=800,height=920');if(!linkedPopup)throw Error('ポップアップがブロックされました。このアプリのポップアップを許可して、もう一度押してください。');clearTimeout(handshakeTimer);handshakeTimer=setTimeout(()=>{if(linkedPopup)$('mail-error').textContent='Google連携画面を確認してください。PDFが届かない場合は画面を閉じて開き直してください。';},15000);$('mail-error').textContent='Google連携画面を開いています…';}}catch(e){$('mail-error').textContent=e.message;}finally{busy=false;controls();}};
- const style=document.createElement('style');style.textContent='#send-estimate-modal .app-panel,#gmail-settings-modal .app-panel{max-width:760px}.mail-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.mail-document{font-weight:700;line-height:1.7;padding:14px;border:1px solid #d8e4dc;background:#f3f8f4;border-radius:10px;margin:15px 0}.mail-secondary-actions{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.mail-secondary-actions button{font-size:12px}.mail-note{font-size:13px;line-height:1.9;color:#5c6f61;background:#f4f7f5;border-radius:10px;padding:12px}#mail-create-draft{margin-top:18px;min-height:46px}#mail-recipients,#gmail-client-id{width:100%;font:inherit;padding:12px;border:1px solid #bdcfc2;border-radius:9px;margin:8px 0}#gmail-settings-modal p,#gmail-settings-modal li{font-size:13px;line-height:1.9;overflow-wrap:anywhere}#mail-pdf-ready,#mail-error,#gmail-settings-status{font-size:13px;line-height:1.8;overflow-wrap:anywhere}#mail-recipients+button:disabled{opacity:.5}@media(max-width:560px){#mail-create-draft{width:100%}}';document.head.append(style);controls();
+  const $=id=>document.getElementById(id),toolbar=document.querySelector('.file-toolbar');
+  const button=document.createElement('button');button.id='ui-mail-pdf';button.type='button';button.className='ui-button ui-mail-pdf';button.textContent='PDFを保存してGmailを開く';button.title='表示中の書類をPDFとして保存し、Gmailの作成画面を開きます。PDFは手動で添付してください。';
+  const group=document.createElement('div');group.className='ui-save-mail-group';toolbar.insertBefore(group,$('ui-app-save'));group.append($('ui-app-save'),button);
+  const status=document.createElement('div');status.id='gmail-manual-status';status.className='no-print';status.hidden=true;status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('app-main').prepend(status);
+  let busy=false,lastId=currentDocId;
+  function sync(){
+    const current=['input','preview'].includes(activeTab);button.disabled=busy||fileBusy||exitConfirmed||!current||!AppRecovery.ready();
+    button.textContent=busy?'PDFを保存しています…':'PDFを保存してGmailを開く';
+    if(!current||lastId!==currentDocId)status.hidden=true;lastId=currentDocId;
+    button.title=current?'表示中の書類をPDF保存し、Gmailを開きます。PDFは手動で添付してください。':'送付する書類を一覧から開いてください。';
+  }
+  function composeURL(record){
+    const kind=record.documentType==='invoice'?'請求書':'見積書';
+    const subject=[kind,record.estNo,record.subject].filter(Boolean).join(' ').replace(/\s+/g,' ').trim().slice(0,500);
+    const recipient=[record.clientName,record.clientHonorific].filter(Boolean).join(' ');
+    const body=recipient+'\n\nいつもお世話になっております。\n'+kind+'を添付いたします。\nご確認のほどよろしくお願いいたします。\n\n'+(record.company?.name||'');
+    const url=new URL('https://mail.google.com/mail/');url.searchParams.set('view','cm');url.searchParams.set('fs','1');url.searchParams.set('su',subject);url.searchParams.set('body',body.slice(0,6000));return url.href;
+  }
+  function message(text,url=''){
+    status.replaceChildren(document.createTextNode(text));status.hidden=false;
+    if(url){const link=document.createElement('a');link.textContent='Gmailを開く';link.href=url;link.target='_blank';link.rel='noopener noreferrer';status.append(document.createTextNode(' '),link);}
+  }
+  window.savePDFAndOpenGmail=async()=>{
+    if(button.disabled||busy)return false;
+    const raw=collectFormData(),id=currentDocId;
+    if(!String(raw.clientName||'').trim()){showToast('宛名を入力してからPDFを保存してください。','error');if(activeTab==='input')$('in-client-name').focus();return false;}
+    busy=true;sync();let popup=null;
+    try{
+      // Reserve a browser tab during the click, then navigate only after saving.
+      // The native version opens the external browser through its exact Gmail IPC.
+      if(!window.NativeHost){try{popup=window.open('about:blank','_blank');if(popup){popup.document.title='PDFを保存しています';popup.document.body.textContent='PDFを保存しています。完了するとGmailを開きます。';popup.opener=null;}}catch{popup=null;}}
+      const result=await EstimateDownloadWorkflow.saveForMail(raw,id);
+      if(!result){if(popup&&!popup.closed)popup.close();message('PDFの保存を中止したか、保存できませんでした。入力内容は保持しています。');return false;}
+      const url=composeURL(result.record),saved=window.NativeHost?'PDFを保存しました：':'PDFのダウンロードを開始しました：';
+      message(saved+result.name+'。Gmailのクリップ（添付）からこのPDFを選び、宛先と内容を確認して送信してください。',url);
+      try{
+        if(window.NativeHost)await NativeHost.call('openGmailCompose',{url});
+        else if(popup&&!popup.closed)popup.location.replace(url);
+        else message(saved+result.name+'。Gmailを自動で開けませんでした。「Gmailを開く」を押し、保存したPDFを手動で添付してください。',url);
+      }catch(error){if(popup&&!popup.closed)popup.close();message(saved+result.name+'。Gmailを開けませんでした。「Gmailを開く」から開き、PDFを手動で添付してください。',url);}
+      return true;
+    }catch(error){if(popup&&!popup.closed)popup.close();message('操作を完了できませんでした。'+error.message);showToast(error.message,'error');return false;}
+    finally{busy=false;sync();}
+  };
+  button.onclick=()=>void savePDFAndOpenGmail();
+  const access=updateAccessControls;updateAccessControls=()=>{access();sync();};const tab=switchTab;window.switchTab=kind=>{tab(kind);sync();};
+  const guide=document.createElement('p');guide.innerHTML='<strong>Gmail送付：</strong>送る書類を開き、上部の「アプリ内に保存」の右にある「PDFを保存してGmailを開く」を押します。Gmailで宛先を入力し、保存したPDFをクリップから手動で添付して送信します。Google連携の初期設定は不要です。';$('ui-guide').querySelector('.ui-guide-steps').before(guide);
+  const style=document.createElement('style');style.textContent='.ui-save-mail-group{display:flex;align-items:center;gap:9px;flex-shrink:0}.ui-save-mail-group>button{white-space:nowrap}@media(max-width:1450px){#ui-toolbar-hint{display:none!important}}@media(max-width:600px){.file-toolbar .ui-save-mail-group{width:100%;flex:0 0 100%}.ui-save-mail-group>button{flex:1;min-width:0}.ui-save-mail-group #ui-app-save{padding:8px 10px;font-size:11px}}.file-toolbar .ui-mail-pdf{background:#f3f0fb;color:#594399;border:1px solid #d9cfee;white-space:nowrap}.file-toolbar .ui-mail-pdf:disabled{opacity:.5;cursor:not-allowed}#gmail-manual-status{margin:12px 0;padding:12px 16px;border:1px solid #cbd9e8;border-radius:10px;background:#f1f6fc;font-size:13px;line-height:1.8;overflow-wrap:anywhere}#gmail-manual-status[hidden]{display:none}#gmail-manual-status a{color:#1754b5;font-weight:700;text-decoration:underline;margin-left:6px}@media(max-width:600px){.file-toolbar .ui-mail-pdf{font-size:11px;padding:8px 10px}}';document.head.append(style);sync();
 })();
 </script>
 <script src="./pwa.js"></script>
