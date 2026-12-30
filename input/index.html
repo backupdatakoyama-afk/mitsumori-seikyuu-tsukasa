@@ -2,9 +2,21 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="2.0.2">
+<meta name="application-version" content="2.0.3">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'self' blob: data:; object-src blob: data:; base-uri 'none'">
 <!-- Standalone browser edition: desktop adapter is added only in the Windows package. -->
+<script id="document-titles">(() => {
+  const standard={estimate:'御見積書',invoice:'御請求書'};
+  function forType(value,type){
+    const text=typeof value==='string'?value.trim():'';
+    const compact=text.normalize('NFKC').replace(/[\s\u200b\uFEFF]/g,'');
+    // A shared layout used to carry the opposite built-in title into new files.
+    // Keep custom headings; built-in document names always follow the selected kind.
+    return !compact||/^(御)?(見積書|請求書)$/.test(compact)?standard[type==='invoice'?'invoice':'estimate']:text;
+  }
+  window.DocumentTitles={forType};
+})();
+</script>
 <script id="issuer-defaults">
 window.IssuerDefaults=Object.freeze({
   address:'静岡県御殿場市萩原500-3  広町テナントビル１F',
@@ -2062,7 +2074,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             const tax = taxMode === 'included_10' ? Math.floor(subtotal * 0.1) : 0;
             const total = subtotal + tax;
 
-            return {
+            const data={
                 ...DocumentFeatures.collect(),
                 ...NoteFeatures.collect(),
                 estNo: document.getElementById('in-est-no').value.trim(),
@@ -2102,6 +2114,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                     minRows: Number(document.getElementById('in-min-rows').value) || 12
                 }
             };
+            data.layout.docTitle=DocumentTitles.forType(data.layout.docTitle,data.documentType);
+            return data;
         }
 
         // データベース一覧テーブルの描画
@@ -2528,6 +2542,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             data.company={};
             for (const k of ['name','zip','address','tel','fax','invoice']) data.company[k]=textValue(raw.company?.[k]);
             data.layout=normalizeLayout(raw.layout);
+            data.layout.docTitle=DocumentTitles.forType(data.layout.docTitle,data.documentType);
             if (Array.isArray(raw.items) && raw.items.length>1000) throw new Error('明細は1,000行までです。書類を分割してください。');
             data.items=(Array.isArray(raw.items)?raw.items:[]).filter(i=>i && typeof i==='object').slice(0,1000).map(i=>({
                 name:textValue(i.name),unit:textValue(i.unit).slice(0,30),...ItemNumbers.fields(i)
@@ -2539,6 +2554,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
         function setLayoutControls(raw) {
             layoutDetails=normalizeLayout(raw);
+            layoutDetails.docTitle=DocumentTitles.forType(layoutDetails.docTitle,document.getElementById('in-document-type')?.value);
             const map={'in-doc-title':'docTitle','in-layout-theme':'theme','in-title-align':'titleAlign','in-min-rows':'minRows','in-issuer-position':'issuerPosition','in-table-font':'fontSize'};
             for (const [id,key] of Object.entries(map)) document.getElementById(id).value=layoutDetails[key];
             renderColumnControls();
@@ -4434,8 +4450,9 @@ window.PDFFieldText = (() => {
   const originalReset=features.reset;features.reset=()=>{originalReset();syncControls();};
   function persist(){if(!features.persist())$('seal-status').textContent='次回用の設定を記憶できませんでした。PDF保存で会社印を残してください。';}
   function changed(){updatePreview();updateDirtyStatus();syncControls();}
-  function documentTitle(type){return type==='invoice'?'御請求書':'御見積書';}
+  function documentTitle(type){return DocumentTitles.forType('',type);}
   $('in-document-type').addEventListener('change',()=>{if(!requireEditing())return;const invoice=$('in-document-type').value==='invoice';$('in-doc-title').value=documentTitle($('in-document-type').value);if(invoice){if($('in-conditions').value===DEFAULT_CONDITIONS||$('in-conditions').value===EstimateOriginalPDF.profile.baseline.conditions)$('in-conditions').value='';}if(currentDocId)forceUnsaved=true;changed();});
+  $('in-doc-title').addEventListener('change',()=>{if(!requireEditing())return;$('in-doc-title').value=DocumentTitles.forType($('in-doc-title').value,$('in-document-type').value);changed();});
   $('in-payment-due').addEventListener('input',changed);$('in-bank-details').addEventListener('input',()=>{persist();changed();});
   let convertingInvoice=false;
   async function convertInvoice(updateDate=true){
@@ -4484,13 +4501,14 @@ window.PDFFieldText = (() => {
     $('editing-status-badge').textContent=(currentDocId?'編集中の':'新しい')+name;
     const s=data.seal;stamp.hidden=!s.enabled||!s.image||paper.classList.contains('original-pdf-mode');if(!stamp.hidden){stamp.src=s.image;const place=()=>{if(!stamp.naturalWidth)return;const g=features.geometry(s,595,842,stamp.naturalWidth/stamp.naturalHeight);stamp.style.left=g.x/595*100+'%';stamp.style.top=g.top/842*297+'mm';stamp.style.width=g.w/595*210+'mm';stamp.style.height=g.h/842*297+'mm';};stamp.onload=place;place();}
   }
+  const prevSwitch=switchTab;window.switchTab=kind=>{prevSwitch(kind);applyDocumentLabels();};
   const prevPreview=updatePreview;window.updatePreview=()=>{prevPreview();applyDocumentLabels();};
   const prevDirty=updateDirtyStatus;updateDirtyStatus=()=>{prevDirty();applyDocumentLabels();};
   const prevList=renderDatabaseList;window.renderDatabaseList=()=>{prevList();for(const row of $('db-list-tbody').querySelectorAll('tr')){const id=row.querySelector('[data-doc-id]')?.dataset.docId,record=savedEstimates.find(r=>r.id===id);if(!record)continue;const cell=row.firstElementChild,badge=document.createElement('span');badge.className='document-type-badge';badge.textContent=record.documentType==='invoice'?'請求書':'見積書';cell.prepend(badge);cell.dataset.label='書類・番号';if(record.documentType!=='invoice'){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent='請求書作成';b.dataset.invoiceConvertId=id;b.disabled=isReadOnly||fileBusy;b.onclick=async e=>{e.stopPropagation();if(!requireEditing()||!await confirmReplaceForm())return;const latest=savedEstimates.find(r=>r.id===id);if(!latest||latest.documentType==='invoice')return;putEstimateInForm(latest);currentDocId=id;setFormBaseline();await $('create-invoice').onclick();};row.lastElementChild.firstElementChild.prepend(b);}}};
-  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy;};
+  const prevAccess=updateAccessControls;updateAccessControls=()=>{prevAccess();for(const b of $('db-list-tbody').querySelectorAll('button'))if(b.dataset.invoiceConvertId)b.disabled=isReadOnly||fileBusy;applyDocumentLabels();};
   $('tab-database').querySelector('span:not(#db-count-badge)').textContent='書類一覧';$('view-database').querySelector('h2').textContent='見積書・請求書一覧';$('db-list-tbody').closest('table').querySelector('th').textContent='書類・発行日';$('db-search-input').placeholder='番号・顧客名・件名・場所で検索';$('ui-toolbar-hint').textContent='見積書・請求書の作成からPDF保存まで。';
   const header=document.querySelector('header h1');if(header)header.textContent='見積書・請求書 作成管理';
-  $('pdf-result-name').nextElementSibling.textContent='「PDFを端末へ保存」で保存、「PDFを開く・印刷する」で表示・印刷します。個別PDFには表示中の1件と会社印、全データバックアップには見積書・請求書の一覧全体が含まれます。';
+  $('pdf-result-name').nextElementSibling.textContent='「保存先を選んでPDF保存」で保存、「PDFを開く・印刷する」で表示・印刷します。個別PDFには表示中の1件と会社印、全データバックアップには見積書・請求書の一覧全体が含まれます。';
   $('ui-guide').querySelector('.ui-guide-steps').insertAdjacentHTML('beforebegin','<p><strong>請求書：</strong>「作成する書類」で請求書を選ぶか、「この内容から請求書として作成」で見積内容を引き継ぎます。支払期限・振込先を入力してください。書類一覧からも請求書を作成できます。</p><p><strong>会社印：</strong>入力画面の「会社印を登録・調整」を開いて画像を選びます。幅・左右・上下位置を変更し、プレビューで確認します。「選択した種類の書類に会社印を表示する」で表示を切り替えられます。</p>');
   $('seal-document-type').onchange=()=>{syncControls();window.SealTypeUI?.refresh();};
   window.SealTypeUI={sync:syncControls,refresh:()=>{const label=$('seal-document-type').value==='invoice'?'請求書':'見積書';if($('update-seal'))$('update-seal').textContent=label+'用の会社印を更新';}};
